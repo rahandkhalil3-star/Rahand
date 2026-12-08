@@ -5,18 +5,22 @@ struct BundleImageView: View {
     let imageName: String
 
     var body: some View {
-        Group {
-            if let uiImage = Self.loadImage(named: imageName) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                LinearGradient(
-                    colors: [HalabjaTheme.emerald, Color(red: 0.04, green: 0.15, blue: 0.10)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+        GeometryReader { geo in
+            Group {
+                if let uiImage = Self.loadImage(named: imageName) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    LinearGradient(
+                        colors: [HalabjaTheme.emerald, Color(red: 0.04, green: 0.15, blue: 0.10)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
     }
 

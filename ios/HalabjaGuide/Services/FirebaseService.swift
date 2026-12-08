@@ -33,7 +33,20 @@ enum FirebaseConfig {
     }
 
     static var iosClientId: String {
-        Bundle.main.object(forInfoDictionaryKey: "FirebaseIOSClientID") as? String ?? ""
+        let fromPlist = (Bundle.main.object(forInfoDictionaryKey: "FirebaseIOSClientID") as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !fromPlist.isEmpty { return fromPlist }
+        return (UserDefaults.standard.string(forKey: "halabja_custom_ios_client_id_v1") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func saveCustomIOSClientId(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "halabja_custom_ios_client_id_v1")
+        } else {
+            UserDefaults.standard.set(trimmed, forKey: "halabja_custom_ios_client_id_v1")
+        }
     }
 
     static var documentsBaseURL: String {
@@ -139,7 +152,7 @@ final class FirebaseService {
 
         guard !clientId.isEmpty else {
             throw FirebaseServiceError.missingConfig(
-                "بۆ چوونەژوورەوەی گووگڵ لە ئایفۆندا پێویستە iOS OAuth Client ID لە Firebase Console زیاد بکرێت و لە Info.plist دا بنووسرێت (FirebaseIOSClientID)."
+                "بۆ گووگڵ لە ئایفۆندا، لە Firebase Console ئەپی iOS زیاد بکە و iOS Client ID لێرە دابنێ."
             )
         }
 
