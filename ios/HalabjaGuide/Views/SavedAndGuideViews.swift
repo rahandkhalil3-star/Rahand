@@ -168,7 +168,7 @@ struct HalabjaGuideInfoView: View {
                     Button("چوونەدەرەوە") {
                         store.signOut()
                     }
-                    .font(.subheadline.semibold())
+                    .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(Color.red.opacity(0.12))

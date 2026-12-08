@@ -48,7 +48,7 @@ struct InAppAdminView: View {
                         Task { await store.seedDefaultPlaces(overwriteExisting: false) }
                     } label: {
                         Label("هاوردەکردنی ٢٤ شوێنە بنەڕەتییەکە", systemImage: "icloud.and.arrow.up.fill")
-                            .font(.subheadline.semibold())
+                            .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 9)
                             .background(Color.white.opacity(0.15))
