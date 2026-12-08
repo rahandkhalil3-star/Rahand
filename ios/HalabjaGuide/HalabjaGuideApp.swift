@@ -3,32 +3,52 @@ import SwiftUI
 @main
 struct HalabjaGuideApp: App {
     @StateObject private var store = TouristStore()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: Int = 0
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $selectedTab) {
-                ExploreView(onOpenGuide: { selectedTab = 2 })
-                    .tabItem {
-                        Label("شوێنەکان", systemImage: "safari.fill")
-                    }
-                    .tag(0)
+            Group {
+                if store.session == nil {
+                    AuthView()
+                } else {
+                    TabView(selection: $selectedTab) {
+                        ExploreView(onOpenGuide: { selectedTab = 2 })
+                            .tabItem {
+                                Label("شوێنەکان", systemImage: "safari.fill")
+                            }
+                            .tag(0)
 
-                SavedPlacesView()
-                    .tabItem {
-                        Label("دڵخوازەکان", systemImage: "heart.fill")
-                    }
-                    .tag(1)
+                        SavedPlacesView()
+                            .tabItem {
+                                Label("دڵخوازەکان", systemImage: "heart.fill")
+                            }
+                            .tag(1)
 
-                HalabjaGuideInfoView(totalPlaces: store.allPlaces.count)
-                    .tabItem {
-                        Label("ڕێبەری هەڵەبجە", systemImage: "info.circle.fill")
+                        HalabjaGuideInfoView(totalPlaces: store.allPlaces.count)
+                            .tabItem {
+                                Label("ڕێبەری هەڵەبجە", systemImage: "info.circle.fill")
+                            }
+                            .tag(2)
+
+                        if store.isAdmin {
+                            InAppAdminView()
+                                .tabItem {
+                                    Label("ئەدمین", systemImage: "slider.horizontal.3")
+                                }
+                                .tag(3)
+                        }
                     }
-                    .tag(2)
+                    .tint(HalabjaTheme.emerald)
+                }
             }
-            .tint(HalabjaTheme.emerald)
             .environmentObject(store)
             .environment(\.layoutDirection, .rightToLeft)
+            .onChange(of: scenePhase) { phase in
+                if phase == .active && store.session != nil {
+                    Task { await store.refreshFromFirebase() }
+                }
+            }
         }
     }
 }

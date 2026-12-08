@@ -1,0 +1,160 @@
+import SwiftUI
+import AuthenticationServices
+
+struct AuthView: View {
+    @EnvironmentObject private var store: TouristStore
+
+    @State private var isLoading = false
+    @State private var errorMessage: String? = nil
+    @State private var currentNonce: String = ""
+
+    var body: some View {
+        ZStack {
+            BundleImageView(imageName: "img_hawraman_ahmadawa")
+                .ignoresSafeArea()
+
+            LinearGradient(
+                colors: [Color.black.opacity(0.35), Color(red: 0.04, green: 0.14, blue: 0.10).opacity(0.95)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 24) {
+                Spacer()
+
+                VStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .fill(HalabjaTheme.emerald)
+                            .frame(width: 88, height: 88)
+                            .overlay(Circle().stroke(HalabjaTheme.gold, lineWidth: 3))
+                        Image(systemName: "safari.fill")
+                            .font(.system(size: 40))
+                            .foregroundColor(HalabjaTheme.gold)
+                    }
+
+                    Text("ڕێبەری هەڵەبجە")
+                        .font(.largeTitle.bold())
+                        .foregroundColor(.white)
+
+                    Text("ناسینی تەواوی شوێنە گەشتیاری، سروشتی و مێژووییەکانی پارێزگای هەڵەبجەی شەهید بە هاوکاتکردنی زیندوو")
+                        .font(.body)
+                        .foregroundColor(.white.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                }
+
+                Spacer()
+
+                VStack(spacing: 12) {
+                    Text("چوونەژوورەوە بۆ ڕێبەر")
+                        .font(.headline)
+                        .foregroundColor(HalabjaTheme.emerald)
+
+                    Text("بۆ بینینی زانیارییە زیندووەکان و پاشەکەوتکردنی شوێنە دڵخوازەکانت بە گووگڵ یان ئایكڵاود (Apple) بچۆ ژوورەوە.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                            .padding(10)
+                            .frame(maxWidth: .infinity)
+                            .background(Color.red.opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    Button {
+                        startGoogleSignIn()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isLoading {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "g.circle.fill")
+                                    .font(.title3)
+                                Text("چوونەژوورەوە بە گووگڵ (Google)")
+                                    .font(.headline)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(HalabjaTheme.emerald)
+                        .foregroundColor(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    .disabled(isLoading)
+
+                    SignInWithAppleButton(.signIn) { request in
+                        let nonce = FirebaseService.shared.randomNonceString()
+                        currentNonce = nonce
+                        request.requestedScopes = [.fullName, .email]
+                        request.nonce = FirebaseService.shared.sha256Hex(nonce)
+                    } onCompletion: { result in
+                        handleAppleSignIn(result)
+                    }
+                    .signInWithAppleButtonStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .disabled(isLoading)
+                }
+                .padding(20)
+                .background(Color(.systemBackground).opacity(0.96))
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            }
+            .padding(24)
+        }
+    }
+
+    private func startGoogleSignIn() {
+        errorMessage = nil
+        isLoading = true
+        Task {
+            do {
+                let session = try await FirebaseService.shared.signInWithGoogleViaBrowser()
+                isLoading = false
+                store.onSignedIn(session)
+            } catch {
+                isLoading = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func handleAppleSignIn(_ result: Result<ASAuthorization, Error>) {
+        switch result {
+        case .success(let auth):
+            guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken,
+                  let idToken = String(data: tokenData, encoding: .utf8) else {
+                errorMessage = "ناسنامەی ئەپڵ/ئایكڵاود نەخوێندرایەوە"
+                return
+            }
+            errorMessage = nil
+            isLoading = true
+            Task {
+                do {
+                    let session = try await FirebaseService.shared.signInWithApple(
+                        idToken: idToken,
+                        rawNonce: currentNonce
+                    )
+                    isLoading = false
+                    store.onSignedIn(session)
+                } catch {
+                    isLoading = false
+                    errorMessage = error.localizedDescription
+                }
+            }
+        case .failure(let error):
+            let nsErr = error as NSError
+            if nsErr.code == ASAuthorizationError.canceled.rawValue {
+                return
+            }
+            errorMessage = "چوونەژوورەوە بە ئایكڵاود سەرکەوتوو نەبوو: دڵنیابە لە واژۆکردنی ئەپ بە هەژماری گەشەپێدەری ئەپڵ و چالاککردنی Apple لە Firebase."
+        }
+    }
+}

@@ -83,6 +83,7 @@ struct SavedPlacesView: View {
 }
 
 struct HalabjaGuideInfoView: View {
+    @EnvironmentObject private var store: TouristStore
     let totalPlaces: Int
 
     var body: some View {
@@ -152,6 +153,30 @@ struct HalabjaGuideInfoView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(HalabjaTheme.emerald.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, 16)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("هاوکاتکردنی زیندوو لەسەر هەژمار")
+                            .font(.subheadline.bold())
+                        Text(store.session?.email.isEmpty == false ? (store.session?.email ?? "") : "هەژماری ئەپڵ / گووگڵ")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("چوونەدەرەوە") {
+                        store.signOut()
+                    }
+                    .font(.subheadline.semibold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.red.opacity(0.12))
+                    .foregroundColor(.red)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .padding(14)
+                .background(Color(.secondarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal, 16)
             }

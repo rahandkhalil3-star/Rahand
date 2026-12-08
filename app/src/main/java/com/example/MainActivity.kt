@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
@@ -47,6 +49,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.authStateFlow
 import com.example.ui.auth.signOut
 import com.example.ui.screens.HalabjaGuideInfoScreen
+import com.example.ui.screens.InAppAdminTabScreen
 import com.example.ui.screens.SavedPlacesScreen
 import com.example.ui.screens.TouristDetailScreen
 import com.example.ui.screens.TouristExploreScreen
@@ -82,9 +85,10 @@ fun HalabjaAppRoot() {
         if (user == null) {
             AuthScreen(onAuthSuccess = {})
         } else {
-            key(user.uid) {
+            val isAdmin = FirestoreTouristRepository.isAuthorizedAdmin(user)
+            key(user.uid, isAdmin) {
                 val viewModel: TouristViewModel = viewModel(
-                    key = user.uid,
+                    key = "${user.uid}_$isAdmin",
                     factory = viewModelFactory {
                         initializer {
                             val app = checkNotNull(this[APPLICATION_KEY])
@@ -92,7 +96,8 @@ fun HalabjaAppRoot() {
                             val db = FirebaseFirestore.getInstance(databaseId)
                             TouristViewModel(
                                 repository = FirestoreTouristRepository(db),
-                                currentUserId = user.uid
+                                currentUserId = user.uid,
+                                isAdmin = isAdmin
                             )
                         }
                     }
@@ -100,6 +105,7 @@ fun HalabjaAppRoot() {
                 HalabjaTouristApp(
                     viewModel = viewModel,
                     userEmail = user.email,
+                    isAdmin = isAdmin,
                     onSignOut = {
                         signOut(credentialManager = credentialManager, scope = scope)
                     }
@@ -113,6 +119,7 @@ fun HalabjaAppRoot() {
 fun HalabjaTouristApp(
     viewModel: TouristViewModel,
     userEmail: String?,
+    isAdmin: Boolean,
     onSignOut: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -170,6 +177,20 @@ fun HalabjaTouristApp(
                     label = { Text("ڕێبەری هەڵەبجە") },
                     modifier = Modifier.testTag("nav_guide_tab")
                 )
+                if (isAdmin) {
+                    NavigationBarItem(
+                        selected = uiState.activeTab == TouristTab.ADMIN,
+                        onClick = { viewModel.selectTab(TouristTab.ADMIN) },
+                        icon = {
+                            Icon(
+                                imageVector = if (uiState.activeTab == TouristTab.ADMIN) Icons.Filled.AdminPanelSettings else Icons.Outlined.AdminPanelSettings,
+                                contentDescription = "ئەدمین"
+                            )
+                        },
+                        label = { Text("ئەدمین") },
+                        modifier = Modifier.testTag("nav_admin_tab")
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -218,6 +239,20 @@ fun HalabjaTouristApp(
                         userEmail = userEmail,
                         onSignOut = onSignOut
                     )
+                    TouristTab.ADMIN -> if (isAdmin) {
+                        InAppAdminTabScreen(
+                            adminEmail = userEmail ?: FirestoreTouristRepository.ADMIN_EMAIL,
+                            places = uiState.adminPlaces,
+                            isMutating = uiState.isAdminMutating,
+                            statusMessage = uiState.adminStatusMessage,
+                            onDismissStatus = viewModel::clearError,
+                            onSeedDefaults = { viewModel.seedDefaultPlaces(overwriteExisting = false) },
+                            onSavePlace = viewModel::saveAdminPlace,
+                            onTogglePublished = viewModel::toggleAdminPublished,
+                            onToggleFeatured = viewModel::toggleAdminFeatured,
+                            onDeletePlace = viewModel::deleteAdminPlace
+                        )
+                    }
                 }
             }
         }

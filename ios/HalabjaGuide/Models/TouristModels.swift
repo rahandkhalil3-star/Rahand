@@ -11,6 +11,30 @@ enum TouristRegion: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var firestoreKey: String {
+        switch self {
+        case .hawraman: return "HAWRAMAN"
+        case .ahmadawaZalm: return "AHMADAWA_ZALM"
+        case .cityHeritage: return "CITY_HERITAGE"
+        case .oldQuarters: return "OLD_QUARTERS"
+        case .mountainsResorts: return "MOUNTAINS_RESORTS"
+        case .orchardsVillages: return "ORCHARDS_VILLAGES"
+        case .sirwanPlain: return "SIRWAN_PLAIN"
+        }
+    }
+
+    init(firestoreKey: String) {
+        switch firestoreKey {
+        case "AHMADAWA_ZALM": self = .ahmadawaZalm
+        case "CITY_HERITAGE": self = .cityHeritage
+        case "OLD_QUARTERS": self = .oldQuarters
+        case "MOUNTAINS_RESORTS": self = .mountainsResorts
+        case "ORCHARDS_VILLAGES": self = .orchardsVillages
+        case "SIRWAN_PLAIN": self = .sirwanPlain
+        default: self = .hawraman
+        }
+    }
+
     var titleKu: String {
         switch self {
         case .hawraman: return "هەورامان"
@@ -36,13 +60,37 @@ enum TouristRegion: String, CaseIterable, Identifiable {
     }
 }
 
-enum TouristCategory: String {
+enum TouristCategory: String, CaseIterable, Identifiable {
     case waterfallSpring
     case heritageMonument
     case mountainResort
     case orchardNature
     case historicQuarter
     case mosqueCulture
+
+    var id: String { rawValue }
+
+    var firestoreKey: String {
+        switch self {
+        case .waterfallSpring: return "WATERFALL_SPRING"
+        case .heritageMonument: return "HERITAGE_MONUMENT"
+        case .mountainResort: return "MOUNTAIN_RESORT"
+        case .orchardNature: return "ORCHARD_NATURE"
+        case .historicQuarter: return "HISTORIC_QUARTER"
+        case .mosqueCulture: return "MOSQUE_CULTURE"
+        }
+    }
+
+    init(firestoreKey: String) {
+        switch firestoreKey {
+        case "WATERFALL_SPRING": self = .waterfallSpring
+        case "HERITAGE_MONUMENT": self = .heritageMonument
+        case "ORCHARD_NATURE": self = .orchardNature
+        case "HISTORIC_QUARTER": self = .historicQuarter
+        case "MOSQUE_CULTURE": self = .mosqueCulture
+        default: self = .mountainResort
+        }
+    }
 
     var labelKu: String {
         switch self {
@@ -58,27 +106,36 @@ enum TouristCategory: String {
 
 struct TouristPlace: Identifiable, Hashable {
     let id: String
-    let nameKu: String
-    let subtitleKu: String
-    let region: TouristRegion
-    let category: TouristCategory
-    let bestSeasonKu: String
-    let distanceFromCenterKu: String
-    let latitude: Double
-    let longitude: Double
-    let isFeatured: Bool
-    let descriptionKu: String
-    let guideOverviewKu: String
-    let highlightsKu: [String]
-    let visitorTipsKu: String
-    let bannerName: String
+    var nameKu: String
+    var subtitleKu: String
+    var region: TouristRegion
+    var category: TouristCategory
+    var bestSeasonKu: String
+    var distanceFromCenterKu: String
+    var latitude: Double
+    var longitude: Double
+    var isFeatured: Bool
+    var descriptionKu: String
+    var guideOverviewKu: String
+    var highlightsKu: [String]
+    var visitorTipsKu: String
+    var bannerName: String
+    var published: Bool = true
+    var sortOrder: Int = 100
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
 
     static func == (lhs: TouristPlace, rhs: TouristPlace) -> Bool {
-        lhs.id == rhs.id
+        lhs.id == rhs.id &&
+        lhs.nameKu == rhs.nameKu &&
+        lhs.subtitleKu == rhs.subtitleKu &&
+        lhs.region == rhs.region &&
+        lhs.category == rhs.category &&
+        lhs.isFeatured == rhs.isFeatured &&
+        lhs.published == rhs.published &&
+        lhs.bannerName == rhs.bannerName
     }
 }
 

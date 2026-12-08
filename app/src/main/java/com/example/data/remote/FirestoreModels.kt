@@ -60,6 +60,32 @@ data class FirestoreTouristPlace(
         )
     }
 
+    fun toEditableAdminPlace(): AdminEditablePlace {
+        val resolvedRegion = enumValues<TouristRegion>().firstOrNull { it.name == region }
+            ?: TouristRegion.HAWRAMAN
+        val resolvedCategory = enumValues<TouristCategory>().firstOrNull { it.name == category }
+            ?: TouristCategory.MOUNTAIN_RESORT
+        return AdminEditablePlace(
+            id = id,
+            nameKu = nameKu,
+            subtitleKu = subtitleKu,
+            region = resolvedRegion,
+            category = resolvedCategory,
+            bestSeasonKu = bestSeasonKu,
+            distanceFromCenterKu = distanceFromCenterKu,
+            latitude = latitude,
+            longitude = longitude,
+            featured = featured,
+            published = published,
+            descriptionKu = descriptionKu,
+            guideOverviewKu = guideOverviewKu,
+            highlightsKu = highlightsKu,
+            visitorTipsKu = visitorTipsKu,
+            bannerKey = bannerKey,
+            sortOrder = sortOrder
+        )
+    }
+
     companion object {
         @DrawableRes
         fun resolveBannerDrawable(key: String): Int = when (key) {
@@ -75,6 +101,26 @@ data class FirestoreTouristPlace(
         }
     }
 }
+
+data class AdminEditablePlace(
+    val id: String = "",
+    val nameKu: String = "",
+    val subtitleKu: String = "",
+    val region: TouristRegion = TouristRegion.HAWRAMAN,
+    val category: TouristCategory = TouristCategory.MOUNTAIN_RESORT,
+    val bestSeasonKu: String = "بەهار و هاوین",
+    val distanceFromCenterKu: String = "١٠ کم",
+    val latitude: Double = 35.1785,
+    val longitude: Double = 45.9868,
+    val featured: Boolean = false,
+    val published: Boolean = true,
+    val descriptionKu: String = "",
+    val guideOverviewKu: String = "",
+    val highlightsKu: List<String> = emptyList(),
+    val visitorTipsKu: String = "",
+    val bannerKey: String = "img_hawraman_ahmadawa",
+    val sortOrder: Long = 100L
+)
 
 @Keep
 @IgnoreExtraProperties

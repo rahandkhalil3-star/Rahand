@@ -36,17 +36,8 @@ class AdminRepository(
     }
 
     suspend fun verifyIsAdmin(user: FirebaseUser): Boolean {
-        if (user.email == BOOTSTRAPPED_ADMIN_EMAIL && user.isEmailVerified) {
-            return true
-        }
-        return try {
-            val snap = db.collection("admins").document(user.uid).get().await()
-            snap.exists()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
+        return user.isEmailVerified &&
+            user.email?.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) == true
     }
 
     fun observeAllPlaces(): Flow<List<AdminPlaceItem>> = flow {
