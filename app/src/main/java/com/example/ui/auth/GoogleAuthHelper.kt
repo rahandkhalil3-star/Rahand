@@ -35,6 +35,19 @@ internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
+private fun resolveWebClientId(context: Context): String {
+    val generatedResId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (generatedResId != 0) {
+        val value = context.getString(generatedResId)
+        if (value.isNotBlank()) return value
+    }
+    return context.getString(R.string.fallback_default_web_client_id)
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -47,7 +60,7 @@ fun attemptAutoSignIn(
         return
     }
     val clientId = try {
-        context.getString(R.string.default_web_client_id)
+        resolveWebClientId(context)
     } catch (_: Exception) {
         onUnauthenticated()
         return
@@ -85,7 +98,7 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {}
 ) {
     val clientId = try {
-        context.getString(R.string.default_web_client_id)
+        resolveWebClientId(context)
     } catch (_: Exception) {
         onAuthError("ڕێکخستنی چوونەژوورەوەی گووگڵ نەدۆزرایەوە")
         return

@@ -41,12 +41,25 @@ enum FirebaseConfig {
     }
 
     static func saveCustomIOSClientId(_ value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
+        let normalized = normalizeClientId(value)
+        if normalized.isEmpty {
             UserDefaults.standard.removeObject(forKey: "halabja_custom_ios_client_id_v1")
         } else {
-            UserDefaults.standard.set(trimmed, forKey: "halabja_custom_ios_client_id_v1")
+            UserDefaults.standard.set(normalized, forKey: "halabja_custom_ios_client_id_v1")
         }
+    }
+
+    static func normalizeClientId(_ raw: String) -> String {
+        let trimmed = raw
+            .replacingOccurrences(of: "<string>", with: "")
+            .replacingOccurrences(of: "</string>", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\"", with: "")
+            .replacingOccurrences(of: "'", with: "")
+        if trimmed.hasPrefix("com.googleusercontent.apps.") {
+            return trimmed.split(separator: ".").reversed().joined(separator: ".")
+        }
+        return trimmed
     }
 
     static var documentsBaseURL: String {
@@ -146,13 +159,34 @@ final class FirebaseService {
     }
 
     func signInWithGoogleViaBrowser(customIOSClientId: String? = nil) async throws -> AuthSession {
-        let clientId = (customIOSClientId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-            ? customIOSClientId!.trimmingCharacters(in: .whitespacesAndNewlines)
-            : FirebaseConfig.iosClientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawInput = (customIOSClientId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? customIOSClientId!
+            : FirebaseConfig.iosClientId
+        let clientId = FirebaseConfig.normalizeClientId(rawInput)
 
         guard !clientId.isEmpty else {
             throw FirebaseServiceError.missingConfig(
-                "بۆ گووگڵ لە ئایفۆندا، لە Firebase Console ئەپی iOS زیاد بکە و iOS Client ID لێرە دابنێ."
+                "بۆ گووگڵ لە ئایفۆندا، لە Google Cloud / Firebase Console کۆدی iOS CLIENT_ID دروست بکە و لێرە دایبنێ."
+            )
+        }
+
+        guard clientId.hasSuffix(".apps.googleusercontent.com"), !clientId.contains("xxxx") else {
+            throw FirebaseServiceError.missingConfig(
+                "ئەم کۆدە iOS Client ID ڕاستەقینە نییە. دەبێت وەک 571297799025-....apps.googleusercontent.com بێت (نەک Bundle ID یان 1:571297799025:ios:...)."
+            )
+        }
+
+        guard clientId.hasPrefix("571297799025-") else {
+            throw FirebaseServiceError.missingConfig(
+                "ئەم کۆدە هی پڕۆژەی gen-lang-client-0763510157 (571297799025) نییە. لە ناو هەمان پڕۆژەدا iOS OAuth Client دروست بکە."
+            )
+        }
+
+        let webClientId = (Bundle.main.object(forInfoDictionaryKey: "FirebaseWebClientID") as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !webClientId.isEmpty && clientId == webClientId {
+            throw FirebaseServiceError.missingConfig(
+                "ئەم کۆدە Web Client ID یە؛ پێویستە جۆری iOS OAuth Client ID دابنێیت."
             )
         }
 
@@ -570,7 +604,8 @@ final class FirebaseService {
     }
 
     private func urlEncode(_ str: String) -> String {
-        str.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? str
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return str.addingPercentEncoding(withAllowedCharacters: unreserved) ?? str
     }
 
     func randomNonceString(length: Int = 32) -> String {

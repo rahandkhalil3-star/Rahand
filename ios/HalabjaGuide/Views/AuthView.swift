@@ -120,7 +120,7 @@ struct AuthView: View {
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            TextField("571297799025-xxxx.apps.googleusercontent.com", text: $customClientIdInput)
+                            TextField("CLIENT_ID (کۆتایی دێت بە .apps.googleusercontent.com)", text: $customClientIdInput)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
