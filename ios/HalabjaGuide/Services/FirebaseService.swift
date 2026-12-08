@@ -6,11 +6,32 @@ import UIKit
 struct AuthSession: Codable {
     let uid: String
     let email: String
+    let displayName: String
     let emailVerified: Bool
     let provider: String
     var idToken: String
     var refreshToken: String
     var expiresAt: TimeInterval
+
+    init(
+        uid: String,
+        email: String,
+        displayName: String = "",
+        emailVerified: Bool,
+        provider: String,
+        idToken: String,
+        refreshToken: String,
+        expiresAt: TimeInterval
+    ) {
+        self.uid = uid
+        self.email = email
+        self.displayName = displayName
+        self.emailVerified = emailVerified
+        self.provider = provider
+        self.idToken = idToken
+        self.refreshToken = refreshToken
+        self.expiresAt = expiresAt
+    }
 
     var isAdmin: Bool {
         emailVerified && email.lowercased() == FirebaseConfig.adminEmail
@@ -140,6 +161,7 @@ final class FirebaseService {
         let updated = AuthSession(
             uid: session.uid,
             email: session.email,
+            displayName: session.displayName,
             emailVerified: session.emailVerified,
             provider: session.provider,
             idToken: newToken,
@@ -301,6 +323,7 @@ final class FirebaseService {
         }
 
         let email = (json["email"] as? String) ?? ""
+        let displayName = (json["displayName"] as? String) ?? ((json["fullName"] as? String) ?? "")
         let emailVerified = (json["emailVerified"] as? Bool) ?? true
         let refreshToken = (json["refreshToken"] as? String) ?? ""
         let expiresIn = Double((json["expiresIn"] as? String) ?? "3600") ?? 3600
@@ -308,6 +331,7 @@ final class FirebaseService {
         let session = AuthSession(
             uid: uid,
             email: email,
+            displayName: displayName,
             emailVerified: emailVerified,
             provider: provider,
             idToken: idToken,
@@ -318,7 +342,178 @@ final class FirebaseService {
         return session
     }
 
-    func fetchPlaces(session: AuthSession, includeHiddenForAdmin: Bool) async throws -> [TouristPlace] {
+    // MARK: - User Account Registration & Role Checks
+
+    func syncCurrentUserAccount(session: AuthSession) async {
+        do {
+            let validSession = try await refreshSessionIfNeeded(session)
+            let docUrl = "\(FirebaseConfig.documentsBaseURL)/user_accounts/\(validSession.uid)"
+            let exists = try await documentExists(fullDocUrl: docUrl, token: validSession.idToken)
+            let docPath = "projects/\(FirebaseConfig.projectId)/databases/\(FirebaseConfig.databaseId)/documents/user_accounts/\(validSession.uid)"
+
+            let safeEmail = String(validSession.email.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            let safeName = String(validSession.displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+            let safeProvider = String(validSession.provider.prefix(60)).isEmpty ? "google" : String(validSession.provider.prefix(60))
+
+            var fields: [String: Any] = [
+                "email": ["stringValue": safeEmail],
+                "displayName": ["stringValue": safeName],
+                "provider": ["stringValue": safeProvider]
+            ]
+
+            var write: [String: Any] = [
+                "currentDocument": ["exists": exists],
+                "update": [
+                    "name": docPath,
+                    "fields": fields
+                ]
+            ]
+
+            if exists {
+                write["updateMask"] = ["fieldPaths": ["email", "displayName", "provider"]]
+                write["updateTransforms"] = [
+                    ["fieldPath": "lastLoginAt", "setToServerValue": "REQUEST_TIME"],
+                    ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+                ]
+            } else {
+                fields["role"] = ["stringValue": validSession.isAdmin ? "ADMIN" : "MEMBER"]
+                write["update"] = [
+                    "name": docPath,
+                    "fields": fields
+                ]
+                write["updateTransforms"] = [
+                    ["fieldPath": "lastLoginAt", "setToServerValue": "REQUEST_TIME"],
+                    ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"],
+                    ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+                ]
+            }
+            try await commitWrites([write], token: validSession.idToken)
+        } catch {
+            // Non-blocking sync for login directory
+        }
+    }
+
+    func checkIsHelper(session: AuthSession) async -> Bool {
+        if session.isAdmin { return false }
+        do {
+            let validSession = try await refreshSessionIfNeeded(session)
+            return try await documentExists(
+                fullDocUrl: "\(FirebaseConfig.documentsBaseURL)/helpers/\(validSession.uid)",
+                token: validSession.idToken
+            )
+        } catch {
+            return false
+        }
+    }
+
+    func fetchUserAccounts(session: AuthSession) async throws -> [UserAccountRecord] {
+        let validSession = try await refreshSessionIfNeeded(session)
+        guard validSession.isAdmin else { return [] }
+        let urlString = "\(FirebaseConfig.documentsBaseURL):runQuery"
+        guard let url = URL(string: urlString) else { return [] }
+
+        let queryObj: [String: Any] = [
+            "from": [["collectionId": "user_accounts"]]
+        ]
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(validSession.idToken)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["structuredQuery": queryObj])
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw FirebaseServiceError.firestoreFailed(extractErrorMessage(from: data))
+        }
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallbackFormatter = ISO8601DateFormatter()
+
+        return rows.compactMap { row -> UserAccountRecord? in
+            guard let doc = row["document"] as? [String: Any],
+                  let name = doc["name"] as? String,
+                  let fields = doc["fields"] as? [String: Any] else {
+                return nil
+            }
+            let uid = name.split(separator: "/").last.map(String.init) ?? ""
+            guard !uid.isEmpty else { return nil }
+            let tsStr = (fields["lastLoginAt"] as? [String: Any])?["timestampValue"] as? String
+            let date = tsStr.flatMap { formatter.date(from: $0) ?? fallbackFormatter.date(from: $0) }
+            return UserAccountRecord(
+                uid: uid,
+                email: stringField(fields, "email") ?? "",
+                displayName: stringField(fields, "displayName") ?? "",
+                provider: stringField(fields, "provider") ?? "google",
+                role: StaffRole(firestoreValue: stringField(fields, "role")),
+                lastLoginAt: date
+            )
+        }.sorted { lhs, rhs in
+            if lhs.role != rhs.role {
+                let order: [StaffRole: Int] = [.admin: 0, .helper: 1, .member: 2]
+                return (order[lhs.role] ?? 2) < (order[rhs.role] ?? 2)
+            }
+            return (lhs.lastLoginAt ?? .distantPast) > (rhs.lastLoginAt ?? .distantPast)
+        }
+    }
+
+    func setUserHelperRole(session: AuthSession, targetUid: String, targetEmail: String, makeHelper: Bool) async throws {
+        let validSession = try await refreshSessionIfNeeded(session)
+        guard validSession.isAdmin else {
+            throw FirebaseServiceError.authFailed("تەنها \(FirebaseConfig.adminEmail) دەتوانێت ڕۆڵ بگۆڕێت.")
+        }
+        guard targetEmail.lowercased() != FirebaseConfig.adminEmail else {
+            throw FirebaseServiceError.authFailed("ناکرێت ڕۆڵی ئەدمینی سەرەکی بگۆڕدرێت.")
+        }
+
+        let baseDoc = "projects/\(FirebaseConfig.projectId)/databases/\(FirebaseConfig.databaseId)/documents"
+        let accountPath = "\(baseDoc)/user_accounts/\(targetUid)"
+        let helperPath = "\(baseDoc)/helpers/\(targetUid)"
+
+        let roleWrite: [String: Any] = [
+            "currentDocument": ["exists": true],
+            "update": [
+                "name": accountPath,
+                "fields": [
+                    "role": ["stringValue": makeHelper ? "HELPER" : "MEMBER"]
+                ]
+            ],
+            "updateMask": ["fieldPaths": ["role"]],
+            "updateTransforms": [
+                ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ]
+        ]
+
+        let helperWrite: [String: Any]
+        if makeHelper {
+            let safeEmail = targetEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "helper@halabja.app"
+                : String(targetEmail.prefix(200))
+            helperWrite = [
+                "update": [
+                    "name": helperPath,
+                    "fields": [
+                        "email": ["stringValue": safeEmail],
+                        "addedBy": ["stringValue": validSession.uid]
+                    ]
+                ],
+                "updateTransforms": [
+                    ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"]
+                ]
+            ]
+        } else {
+            helperWrite = ["delete": helperPath]
+        }
+
+        try await commitWrites([roleWrite, helperWrite], token: validSession.idToken)
+    }
+
+    // MARK: - Places & Regions CRUD
+
+    func fetchPlaces(session: AuthSession, includeHiddenForStaff: Bool) async throws -> [TouristPlace] {
         let validSession = try await refreshSessionIfNeeded(session)
         let urlString = "\(FirebaseConfig.documentsBaseURL):runQuery"
         guard let url = URL(string: urlString) else { return [] }
@@ -326,7 +521,7 @@ final class FirebaseService {
         var queryObj: [String: Any] = [
             "from": [["collectionId": "tourist_places"]]
         ]
-        if !(includeHiddenForAdmin && validSession.isAdmin) {
+        if !includeHiddenForStaff {
             queryObj["where"] = [
                 "fieldFilter": [
                     "field": ["fieldPath": "published"],
@@ -363,6 +558,147 @@ final class FirebaseService {
             return parsePlace(id: docId, fields: fields)
         }
         return parsed.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    func fetchRegions(session: AuthSession, includeHiddenForStaff: Bool) async -> [EditableRegion] {
+        do {
+            let validSession = try await refreshSessionIfNeeded(session)
+            let urlString = "\(FirebaseConfig.documentsBaseURL):runQuery"
+            guard let url = URL(string: urlString) else { return EditableRegion.defaults }
+
+            var queryObj: [String: Any] = [
+                "from": [["collectionId": "tourist_regions"]]
+            ]
+            if !includeHiddenForStaff {
+                queryObj["where"] = [
+                    "fieldFilter": [
+                        "field": ["fieldPath": "published"],
+                        "op": "EQUAL",
+                        "value": ["booleanValue": true]
+                    ]
+                ]
+            }
+
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(validSession.idToken)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["structuredQuery": queryObj])
+
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return EditableRegion.defaults
+            }
+
+            var remoteMap: [TouristRegion: EditableRegion] = [:]
+            for row in rows {
+                guard let doc = row["document"] as? [String: Any],
+                      let name = doc["name"] as? String,
+                      let fields = doc["fields"] as? [String: Any] else { continue }
+                let docId = name.split(separator: "/").last.map(String.init) ?? ""
+                guard TouristRegion.allCases.contains(where: { $0.firestoreKey == docId }) else { continue }
+                let regEnum = TouristRegion(firestoreKey: docId)
+                let titleKu = stringField(fields, "titleKu")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? regEnum.titleKu
+                remoteMap[regEnum] = EditableRegion(
+                    region: regEnum,
+                    titleKu: titleKu.isEmpty ? regEnum.titleKu : titleKu,
+                    published: boolField(fields, "published") ?? true,
+                    sortOrder: intField(fields, "sortOrder") ?? regEnum.defaultSortOrder
+                )
+            }
+
+            if includeHiddenForStaff {
+                return TouristRegion.allCases.map { r in
+                    remoteMap[r] ?? EditableRegion(region: r, titleKu: r.titleKu, published: true, sortOrder: r.defaultSortOrder)
+                }.sorted { $0.sortOrder < $1.sortOrder }
+            } else {
+                if remoteMap.isEmpty {
+                    return EditableRegion.defaults
+                }
+                return Array(remoteMap.values).sorted { $0.sortOrder < $1.sortOrder }
+            }
+        } catch {
+            return EditableRegion.defaults
+        }
+    }
+
+    func seedMissingRegionsIfNeeded(session: AuthSession) async throws {
+        let validSession = try await refreshSessionIfNeeded(session)
+        let baseDoc = "projects/\(FirebaseConfig.projectId)/databases/\(FirebaseConfig.databaseId)/documents/tourist_regions"
+        var writes: [[String: Any]] = []
+        for reg in TouristRegion.allCases {
+            let exists = try await documentExists(
+                fullDocUrl: "\(FirebaseConfig.documentsBaseURL)/tourist_regions/\(reg.firestoreKey)",
+                token: validSession.idToken
+            )
+            if !exists {
+                writes.append([
+                    "currentDocument": ["exists": false],
+                    "update": [
+                        "name": "\(baseDoc)/\(reg.firestoreKey)",
+                        "fields": [
+                            "titleKu": ["stringValue": reg.titleKu],
+                            "published": ["booleanValue": true],
+                            "sortOrder": ["integerValue": String(reg.defaultSortOrder)],
+                            "updatedBy": ["stringValue": validSession.uid]
+                        ]
+                    ],
+                    "updateTransforms": [
+                        ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"],
+                        ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+                    ]
+                ])
+            }
+        }
+        if !writes.isEmpty {
+            try await commitWrites(writes, token: validSession.idToken)
+        }
+    }
+
+    func saveRegion(session: AuthSession, isStaff: Bool, region: EditableRegion) async throws {
+        let validSession = try await refreshSessionIfNeeded(session)
+        guard isStaff || validSession.isAdmin else {
+            throw FirebaseServiceError.authFailed("تەنها ئەدمین یان هێڵپەر دەسەڵاتی گۆڕانکاریی هەیە.")
+        }
+        let cleanTitle = String(region.titleKu.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        guard !cleanTitle.isEmpty else {
+            throw FirebaseServiceError.firestoreFailed("ناوی بەش نابێت بەتاڵ بێت.")
+        }
+        try await seedMissingRegionsIfNeeded(session: validSession)
+
+        let docPath = "projects/\(FirebaseConfig.projectId)/databases/\(FirebaseConfig.databaseId)/documents/tourist_regions/\(region.region.firestoreKey)"
+        let exists = try await documentExists(
+            fullDocUrl: "\(FirebaseConfig.documentsBaseURL)/tourist_regions/\(region.region.firestoreKey)",
+            token: validSession.idToken
+        )
+
+        let fields: [String: Any] = [
+            "titleKu": ["stringValue": cleanTitle],
+            "published": ["booleanValue": region.published],
+            "sortOrder": ["integerValue": String(max(0, min(1000, region.sortOrder)))],
+            "updatedBy": ["stringValue": validSession.uid]
+        ]
+
+        var write: [String: Any] = [
+            "currentDocument": ["exists": exists],
+            "update": [
+                "name": docPath,
+                "fields": fields
+            ]
+        ]
+        if exists {
+            write["updateMask"] = ["fieldPaths": ["titleKu", "published", "sortOrder", "updatedBy"]]
+            write["updateTransforms"] = [
+                ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ]
+        } else {
+            write["updateTransforms"] = [
+                ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"],
+                ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ]
+        }
+        try await commitWrites([write], token: validSession.idToken)
     }
 
     func fetchUserStates(session: AuthSession) async throws -> [String: PlaceUserState] {
@@ -431,10 +767,10 @@ final class FirebaseService {
         try await commitWrites([write], token: validSession.idToken)
     }
 
-    func saveAdminPlace(session: AuthSession, place: TouristPlace) async throws {
+    func saveAdminPlace(session: AuthSession, isStaff: Bool, place: TouristPlace) async throws {
         let validSession = try await refreshSessionIfNeeded(session)
-        guard validSession.isAdmin else {
-            throw FirebaseServiceError.authFailed("تەنها \(FirebaseConfig.adminEmail) دەسەڵاتی ئەدمینی هەیە.")
+        guard isStaff || validSession.isAdmin else {
+            throw FirebaseServiceError.authFailed("تەنها ئەدمین یان هێڵپەر دەسەڵاتی گۆڕانکاریی هەیە.")
         }
 
         let cleanId = place.id.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -455,6 +791,23 @@ final class FirebaseService {
             .prefix(10)
             .map { ["stringValue": $0] }
 
+        let cleanBase64 = place.customImageBase64?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanUrl = place.customImageUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let cleanBase64, !cleanBase64.isEmpty, cleanBase64.count > 550_000 {
+            throw FirebaseServiceError.firestoreFailed("قەبارەی وێنەکە زۆر گەورەیە، تکایە وێنەیەکی تر هەڵبژێرە.")
+        }
+        if let cleanUrl, !cleanUrl.isEmpty, (!cleanUrl.hasPrefix("https://") || cleanUrl.count > 1000) {
+            throw FirebaseServiceError.firestoreFailed("بەستەری وێنە دەبێت بە https:// دەست پێ بکات.")
+        }
+
+        let customBase64Field: [String: Any] = (cleanBase64 != nil && !(cleanBase64?.isEmpty ?? true))
+            ? ["stringValue": cleanBase64!]
+            : ["nullValue": NSNull()]
+        let customUrlField: [String: Any] = (cleanUrl != nil && !(cleanUrl?.isEmpty ?? true))
+            ? ["stringValue": cleanUrl!]
+            : ["nullValue": NSNull()]
+
         let fields: [String: Any] = [
             "nameKu": ["stringValue": String(place.nameKu.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))],
             "subtitleKu": ["stringValue": String(place.subtitleKu.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))],
@@ -471,6 +824,8 @@ final class FirebaseService {
             "highlightsKu": ["arrayValue": ["values": highlightValues]],
             "visitorTipsKu": ["stringValue": String(place.visitorTipsKu.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))],
             "bannerKey": ["stringValue": bannerKey],
+            "customImageBase64": customBase64Field,
+            "customImageUrl": customUrlField,
             "sortOrder": ["integerValue": String(max(0, min(10000, place.sortOrder)))],
             "updatedBy": ["stringValue": validSession.uid]
         ]
@@ -498,10 +853,10 @@ final class FirebaseService {
         try await commitWrites([write], token: validSession.idToken)
     }
 
-    func deleteAdminPlace(session: AuthSession, placeId: String) async throws {
+    func deleteAdminPlace(session: AuthSession, isStaff: Bool, placeId: String) async throws {
         let validSession = try await refreshSessionIfNeeded(session)
-        guard validSession.isAdmin else {
-            throw FirebaseServiceError.authFailed("تەنها \(FirebaseConfig.adminEmail) دەسەڵاتی ئەدمینی هەیە.")
+        guard isStaff || validSession.isAdmin else {
+            throw FirebaseServiceError.authFailed("تەنها ئەدمین یان هێڵپەر دەسەڵاتی سڕینەوەی هەیە.")
         }
         guard let url = URL(string: "\(FirebaseConfig.documentsBaseURL)/tourist_places/\(placeId)") else { return }
         var req = URLRequest(url: url)
@@ -542,6 +897,8 @@ final class FirebaseService {
     private func parsePlace(id: String, fields: [String: Any]) -> TouristPlace {
         let regionKey = stringField(fields, "region") ?? "HAWRAMAN"
         let categoryKey = stringField(fields, "category") ?? "MOUNTAIN_RESORT"
+        let b64 = stringField(fields, "customImageBase64")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let imgUrl = stringField(fields, "customImageUrl")?.trimmingCharacters(in: .whitespacesAndNewlines)
         return TouristPlace(
             id: id,
             nameKu: stringField(fields, "nameKu") ?? "",
@@ -558,6 +915,8 @@ final class FirebaseService {
             highlightsKu: stringArrayField(fields, "highlightsKu"),
             visitorTipsKu: stringField(fields, "visitorTipsKu") ?? "",
             bannerName: stringField(fields, "bannerKey") ?? "img_hawraman_ahmadawa",
+            customImageBase64: (b64?.isEmpty == false) ? b64 : nil,
+            customImageUrl: (imgUrl?.isEmpty == false) ? imgUrl : nil,
             published: boolField(fields, "published") ?? true,
             sortOrder: intField(fields, "sortOrder") ?? 100
         )

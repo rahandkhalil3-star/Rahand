@@ -171,9 +171,13 @@ struct DetailView: View {
 
     private func headerBanner(isFavorite: Bool) -> some View {
         ZStack(alignment: .bottomLeading) {
-            BundleImageView(imageName: place.bannerName)
-                .frame(height: 245)
-                .clipped()
+            BundleImageView(
+                imageName: place.bannerName,
+                customImageBase64: place.customImageBase64,
+                customImageUrl: place.customImageUrl
+            )
+            .frame(height: 245)
+            .clipped()
 
             LinearGradient(
                 colors: [.black.opacity(0.25), .black.opacity(0.86)],
@@ -182,7 +186,7 @@ struct DetailView: View {
             )
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(place.region.titleKu)
+                Text(store.regionTitle(place.region))
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)

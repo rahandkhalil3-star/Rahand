@@ -128,12 +128,12 @@ struct ExploreView: View {
                 ) {
                     store.selectedRegion = nil
                 }
-                ForEach(TouristRegion.allCases) { region in
+                ForEach(store.publishedRegions) { item in
                     FilterChipButton(
-                        title: region.titleKu,
-                        isSelected: store.selectedRegion == region
+                        title: item.titleKu,
+                        isSelected: store.selectedRegion == item.region
                     ) {
-                        store.selectedRegion = region
+                        store.selectedRegion = item.region
                     }
                 }
             }
@@ -166,7 +166,7 @@ struct ExploreView: View {
 
     private var sectionHeader: some View {
         HStack {
-            Text(store.selectedRegion?.titleKu ?? "تەواوی شوێنە گەشتیارییەکان")
+            Text(store.selectedRegion.map { store.regionTitle($0) } ?? "تەواوی شوێنە گەشتیارییەکان")
                 .font(.title3.bold())
             Spacer()
             Text("\(store.filteredPlaces.count) شوێن")
@@ -222,9 +222,13 @@ private struct FeaturedCard: View {
         let isFavorite = store.state(for: place.id).isFavorite
 
         ZStack(alignment: .bottomLeading) {
-            BundleImageView(imageName: place.bannerName)
-                .frame(width: 255, height: 170)
-                .clipped()
+            BundleImageView(
+                imageName: place.bannerName,
+                customImageBase64: place.customImageBase64,
+                customImageUrl: place.customImageUrl
+            )
+            .frame(width: 255, height: 170)
+            .clipped()
 
             LinearGradient(
                 colors: [.clear, .black.opacity(0.84)],
@@ -233,7 +237,7 @@ private struct FeaturedCard: View {
             )
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(place.region.titleKu)
+                Text(store.regionTitle(place.region))
                     .font(.caption2.bold())
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -279,9 +283,13 @@ struct TouristPlaceRowCard: View {
 
         HStack(spacing: 12) {
             ZStack(alignment: .topLeading) {
-                BundleImageView(imageName: place.bannerName)
-                    .frame(width: 88, height: 88)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                BundleImageView(
+                    imageName: place.bannerName,
+                    customImageBase64: place.customImageBase64,
+                    customImageUrl: place.customImageUrl
+                )
+                .frame(width: 88, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
 
                 if userState.isVisited {
                     Image(systemName: "checkmark.circle.fill")

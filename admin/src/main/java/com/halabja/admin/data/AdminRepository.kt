@@ -196,15 +196,15 @@ class AdminRepository(
         require(place.sortOrder in 0L..10000L) { "ڕیزبەندی دەبێت لە نێوان ٠ بۆ ١٠٠٠٠ بێت." }
     }
 
-    private fun buildCreatePayload(place: AdminPlaceItem, uid: String): Map<String, Any> =
+    private fun buildCreatePayload(place: AdminPlaceItem, uid: String): Map<String, Any?> =
         buildMutableFieldsMap(place, uid) + mapOf(
             "createdAt" to FieldValue.serverTimestamp()
         )
 
-    private fun buildUpdatePayload(place: AdminPlaceItem, uid: String): Map<String, Any> =
+    private fun buildUpdatePayload(place: AdminPlaceItem, uid: String): Map<String, Any?> =
         buildMutableFieldsMap(place, uid)
 
-    private fun buildMutableFieldsMap(place: AdminPlaceItem, uid: String): Map<String, Any> {
+    private fun buildMutableFieldsMap(place: AdminPlaceItem, uid: String): Map<String, Any?> {
         val cleanHighlights = place.highlightsKu
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -225,6 +225,8 @@ class AdminRepository(
             "highlightsKu" to cleanHighlights,
             "visitorTipsKu" to place.visitorTipsKu.trim().take(1000),
             "bannerKey" to AdminBannerOption.fromKey(place.bannerKey).key,
+            "customImageBase64" to place.customImageBase64?.trim()?.takeIf { it.isNotEmpty() },
+            "customImageUrl" to place.customImageUrl?.trim()?.takeIf { it.isNotEmpty() },
             "sortOrder" to place.sortOrder.coerceIn(0L, 10000L),
             "updatedBy" to uid,
             "updatedAt" to FieldValue.serverTimestamp()

@@ -4,8 +4,9 @@
     <string name="guide_subtitle">ڕێبەری گشتی گەشتیاری پارێزگای هەڵەبجە</string>
     <string name="search_hint">گەڕان بۆ شوێنە گەشتیارییەکان...</string>
     <string name="tab_places">شوێنەکان</string>
+    <string name="tab_map">نەخشە</string>
     <string name="tab_saved">دڵخوازەکان</string>
     <string name="tab_guide">ڕێبەری هەڵەبجە</string>
-    <string name="open_in_maps">پیشاندان لە نەخشە</string>
+    <string name="open_in_maps">پیشاندان لە نەخشەی ئەپ</string>
     <string name="save_note">پاشەکەوتکردنی یادداشت</string>
 </resources>

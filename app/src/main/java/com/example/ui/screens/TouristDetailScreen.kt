@@ -65,12 +65,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.PlaceUserState
 import com.example.model.TouristPlace
+import com.example.ui.components.PlaceBannerImage
 import com.example.ui.theme.HawramanGold
 import com.example.ui.theme.PomegranateCrimson
 
 @Composable
 fun TouristDetailScreen(
     place: TouristPlace,
+    regionTitle: String,
     userState: PlaceUserState?,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -98,8 +100,10 @@ fun TouristDetailScreen(
                 .fillMaxWidth()
                 .height(260.dp)
         ) {
-            Image(
-                painter = painterResource(id = place.bannerRes),
+            PlaceBannerImage(
+                bannerRes = place.bannerRes,
+                customImageBase64 = place.customImageBase64,
+                customImageUrl = place.customImageUrl,
                 contentDescription = place.nameKu,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
@@ -166,7 +170,7 @@ fun TouristDetailScreen(
                     color = place.region.accentColor
                 ) {
                     Text(
-                        text = place.region.titleKu,
+                        text = regionTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

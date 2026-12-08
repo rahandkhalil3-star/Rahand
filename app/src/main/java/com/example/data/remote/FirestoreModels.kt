@@ -3,10 +3,13 @@ package com.example.data.remote
 import androidx.annotation.DrawableRes
 import androidx.annotation.Keep
 import com.example.R
+import com.example.model.EditableRegion
 import com.example.model.PlaceUserState
+import com.example.model.StaffRole
 import com.example.model.TouristCategory
 import com.example.model.TouristPlace
 import com.example.model.TouristRegion
+import com.example.model.UserAccountRecord
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -31,6 +34,8 @@ data class FirestoreTouristPlace(
     val highlightsKu: List<String> = emptyList(),
     val visitorTipsKu: String = "",
     val bannerKey: String = "img_hawraman_ahmadawa",
+    val customImageBase64: String? = null,
+    val customImageUrl: String? = null,
     val sortOrder: Long = 0L,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -56,7 +61,9 @@ data class FirestoreTouristPlace(
             guideOverviewKu = guideOverviewKu,
             highlightsKu = highlightsKu,
             visitorTipsKu = visitorTipsKu,
-            bannerRes = resolveBannerDrawable(bannerKey)
+            bannerRes = resolveBannerDrawable(bannerKey),
+            customImageBase64 = customImageBase64?.takeIf { it.isNotBlank() },
+            customImageUrl = customImageUrl?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -82,6 +89,8 @@ data class FirestoreTouristPlace(
             highlightsKu = highlightsKu,
             visitorTipsKu = visitorTipsKu,
             bannerKey = bannerKey,
+            customImageBase64 = customImageBase64?.takeIf { it.isNotBlank() },
+            customImageUrl = customImageUrl?.takeIf { it.isNotBlank() },
             sortOrder = sortOrder
         )
     }
@@ -119,8 +128,51 @@ data class AdminEditablePlace(
     val highlightsKu: List<String> = emptyList(),
     val visitorTipsKu: String = "",
     val bannerKey: String = "img_hawraman_ahmadawa",
+    val customImageBase64: String? = null,
+    val customImageUrl: String? = null,
     val sortOrder: Long = 100L
 )
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreTouristRegion(
+    @DocumentId val id: String = "",
+    val titleKu: String = "",
+    val published: Boolean = true,
+    val sortOrder: Long = 0L,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(fallbackRegion: TouristRegion): EditableRegion = EditableRegion(
+        region = fallbackRegion,
+        titleKu = titleKu.ifBlank { fallbackRegion.titleKu },
+        published = published,
+        sortOrder = sortOrder.toInt().coerceIn(0, 1000)
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreUserAccount(
+    @DocumentId val uid: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val provider: String = "google",
+    val role: String = "MEMBER",
+    val lastLoginAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): UserAccountRecord = UserAccountRecord(
+        uid = uid,
+        email = email,
+        displayName = displayName,
+        provider = provider,
+        role = StaffRole.fromFirestore(role),
+        lastLoginMillis = lastLoginAt?.toDate()?.time ?: 0L
+    )
+}
 
 @Keep
 @IgnoreExtraProperties

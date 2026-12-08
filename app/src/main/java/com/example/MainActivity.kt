@@ -110,7 +110,8 @@ fun HalabjaAppRoot() {
                             TouristViewModel(
                                 repository = FirestoreTouristRepository(db),
                                 currentUserId = user.uid,
-                                isAdmin = isAdmin
+                                isAdmin = isAdmin,
+                                currentUser = user
                             )
                         }
                     }
@@ -118,7 +119,6 @@ fun HalabjaAppRoot() {
                 HalabjaTouristApp(
                     viewModel = viewModel,
                     userEmail = user.email,
-                    isAdmin = isAdmin,
                     onSignOut = {
                         signOut(credentialManager = credentialManager, scope = scope)
                     }
@@ -132,7 +132,6 @@ fun HalabjaAppRoot() {
 fun HalabjaTouristApp(
     viewModel: TouristViewModel,
     userEmail: String?,
-    isAdmin: Boolean,
     onSignOut: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -141,6 +140,7 @@ fun HalabjaTouristApp(
     if (selectedPlace != null) {
         TouristDetailScreen(
             place = selectedPlace,
+            regionTitle = uiState.regionTitle(selectedPlace.region),
             userState = uiState.userStates[selectedPlace.id],
             onBack = viewModel::closePlaceDetail,
             onToggleFavorite = { viewModel.toggleFavorite(selectedPlace.id) },
@@ -190,17 +190,18 @@ fun HalabjaTouristApp(
                     label = { Text("ڕێبەری هەڵەبجە") },
                     modifier = Modifier.testTag("nav_guide_tab")
                 )
-                if (isAdmin) {
+                if (uiState.isStaff) {
+                    val tabTitle = if (uiState.isAdmin) "ئەدمین" else "بەڕێوەبردن"
                     NavigationBarItem(
                         selected = uiState.activeTab == TouristTab.ADMIN,
                         onClick = { viewModel.selectTab(TouristTab.ADMIN) },
                         icon = {
                             Icon(
                                 imageVector = if (uiState.activeTab == TouristTab.ADMIN) Icons.Filled.AdminPanelSettings else Icons.Outlined.AdminPanelSettings,
-                                contentDescription = "ئەدمین"
+                                contentDescription = tabTitle
                             )
                         },
-                        label = { Text("ئەدمین") },
+                        label = { Text(tabTitle) },
                         modifier = Modifier.testTag("nav_admin_tab")
                     )
                 }
@@ -231,6 +232,8 @@ fun HalabjaTouristApp(
                         allPlacesCount = uiState.allPlaces.size,
                         featuredPlaces = uiState.featuredPlaces,
                         filteredPlaces = uiState.filteredPlaces,
+                        regions = uiState.publishedRegions,
+                        regionTitleLookup = uiState::regionTitle,
                         searchQuery = uiState.searchQuery,
                         selectedRegion = uiState.selectedRegion,
                         userStates = uiState.userStates,
@@ -252,10 +255,13 @@ fun HalabjaTouristApp(
                         userEmail = userEmail,
                         onSignOut = onSignOut
                     )
-                    TouristTab.ADMIN -> if (isAdmin) {
+                    TouristTab.ADMIN -> if (uiState.isStaff) {
                         InAppAdminTabScreen(
-                            adminEmail = userEmail ?: FirestoreTouristRepository.ADMIN_EMAIL,
+                            staffEmail = userEmail ?: FirestoreTouristRepository.ADMIN_EMAIL,
+                            isAdmin = uiState.isAdmin,
                             places = uiState.adminPlaces,
+                            regions = uiState.staffRegions,
+                            userAccounts = uiState.userAccounts,
                             isMutating = uiState.isAdminMutating,
                             statusMessage = uiState.adminStatusMessage,
                             onDismissStatus = viewModel::clearError,
@@ -263,7 +269,9 @@ fun HalabjaTouristApp(
                             onSavePlace = viewModel::saveAdminPlace,
                             onTogglePublished = viewModel::toggleAdminPublished,
                             onToggleFeatured = viewModel::toggleAdminFeatured,
-                            onDeletePlace = viewModel::deleteAdminPlace
+                            onDeletePlace = viewModel::deleteAdminPlace,
+                            onSaveRegion = viewModel::saveRegion,
+                            onSetUserHelperRole = viewModel::setUserHelperRole
                         )
                     }
                 }

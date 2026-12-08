@@ -8,6 +8,10 @@ final class TouristStore: ObservableObject {
     @Published var selectedRegion: TouristRegion? = nil
     @Published var allPlaces: [TouristPlace] = HalabjaTouristData.allPlaces
     @Published var adminAllPlaces: [TouristPlace] = []
+    @Published var publishedRegions: [EditableRegion] = EditableRegion.defaults
+    @Published var staffRegions: [EditableRegion] = EditableRegion.defaults
+    @Published var userAccounts: [UserAccountRecord] = []
+    @Published var isHelper: Bool = false
     @Published var userStates: [String: PlaceUserState] = [:]
     @Published var isSyncing: Bool = false
     @Published var isMutating: Bool = false
@@ -20,9 +24,20 @@ final class TouristStore: ObservableObject {
     private let firebase = FirebaseService.shared
     private var pollTask: Task<Void, Never>?
     private var hasAutoSeeded = false
+    private var hasSyncedAccount = false
 
     var isAdmin: Bool {
         session?.isAdmin == true
+    }
+
+    var isStaff: Bool {
+        isAdmin || isHelper
+    }
+
+    func regionTitle(_ region: TouristRegion) -> String {
+        publishedRegions.first(where: { $0.region == region })?.titleKu
+            ?? staffRegions.first(where: { $0.region == region })?.titleKu
+            ?? region.titleKu
     }
 
     var featuredPlaces: [TouristPlace] {
@@ -36,7 +51,7 @@ final class TouristStore: ObservableObject {
             let matchesQuery = q.isEmpty ||
                 place.nameKu.localizedCaseInsensitiveContains(q) ||
                 place.subtitleKu.localizedCaseInsensitiveContains(q) ||
-                place.region.titleKu.localizedCaseInsensitiveContains(q) ||
+                regionTitle(place.region).localizedCaseInsensitiveContains(q) ||
                 place.descriptionKu.localizedCaseInsensitiveContains(q)
             return matchesRegion && matchesQuery
         }
@@ -52,7 +67,11 @@ final class TouristStore: ObservableObject {
 
     init() {
         self.session = firebase.loadSavedSession()
-        if session != nil {
+        if let existing = session {
+            Task {
+                await firebase.syncCurrentUserAccount(session: existing)
+                hasSyncedAccount = true
+            }
             startLiveSync()
         }
     }
@@ -65,15 +84,27 @@ final class TouristStore: ObservableObject {
         session = newSession
         isGuestMode = false
         hasAutoSeeded = false
+        hasSyncedAccount = false
+        isHelper = false
+        userAccounts = []
         errorMessage = nil
         statusMessage = nil
+        Task {
+            await firebase.syncCurrentUserAccount(session: newSession)
+            hasSyncedAccount = true
+            await refreshFromFirebase()
+        }
         startLiveSync()
     }
 
     func enterGuestMode() {
         isGuestMode = true
+        isHelper = false
+        userAccounts = []
         allPlaces = HalabjaTouristData.allPlaces
         adminAllPlaces = []
+        publishedRegions = EditableRegion.defaults
+        staffRegions = EditableRegion.defaults
         if let data = UserDefaults.standard.data(forKey: guestStatesKey),
            let decoded = try? JSONDecoder().decode([String: PlaceUserState].self, from: data) {
             userStates = decoded
@@ -90,12 +121,17 @@ final class TouristStore: ObservableObject {
         firebase.saveSession(nil)
         session = nil
         isGuestMode = false
+        isHelper = false
         adminAllPlaces = []
+        userAccounts = []
         userStates = [:]
         allPlaces = HalabjaTouristData.allPlaces
+        publishedRegions = EditableRegion.defaults
+        staffRegions = EditableRegion.defaults
         errorMessage = nil
         statusMessage = nil
         hasAutoSeeded = false
+        hasSyncedAccount = false
     }
 
     func startLiveSync() {
@@ -115,21 +151,46 @@ final class TouristStore: ObservableObject {
         defer { isSyncing = false }
 
         do {
+            if !hasSyncedAccount {
+                await firebase.syncCurrentUserAccount(session: currentSession)
+                hasSyncedAccount = true
+            }
+
+            let helperFlag = await firebase.checkIsHelper(session: currentSession)
+            isHelper = helperFlag
+            let staffFlag = currentSession.isAdmin || helperFlag
+
             let remote = try await firebase.fetchPlaces(
                 session: currentSession,
-                includeHiddenForAdmin: currentSession.isAdmin
+                includeHiddenForStaff: staffFlag
             )
-            if currentSession.isAdmin {
+            if staffFlag {
                 adminAllPlaces = remote
                 let publishedOnly = remote.filter { $0.published }
                 allPlaces = publishedOnly.isEmpty ? HalabjaTouristData.allPlaces : publishedOnly
-                if remote.isEmpty && !hasAutoSeeded {
+                if remote.isEmpty && !hasAutoSeeded && currentSession.isAdmin {
                     hasAutoSeeded = true
                     await seedDefaultPlaces(overwriteExisting: false)
                 }
             } else {
                 adminAllPlaces = []
                 allPlaces = remote.isEmpty ? HalabjaTouristData.allPlaces : remote
+            }
+
+            let pubRegs = await firebase.fetchRegions(session: currentSession, includeHiddenForStaff: false)
+            publishedRegions = pubRegs
+            if staffFlag {
+                staffRegions = await firebase.fetchRegions(session: currentSession, includeHiddenForStaff: true)
+            } else {
+                staffRegions = EditableRegion.defaults
+            }
+
+            if currentSession.isAdmin {
+                if let accounts = try? await firebase.fetchUserAccounts(session: currentSession) {
+                    userAccounts = accounts
+                }
+            } else {
+                userAccounts = []
             }
 
             let states = try await firebase.fetchUserStates(session: currentSession)
@@ -186,7 +247,7 @@ final class TouristStore: ObservableObject {
     }
 
     func seedDefaultPlaces(overwriteExisting: Bool = false) async {
-        guard let currentSession = session, currentSession.isAdmin else { return }
+        guard let currentSession = session, isStaff else { return }
         isMutating = true
         defer { isMutating = false }
         errorMessage = nil
@@ -198,13 +259,14 @@ final class TouristStore: ObservableObject {
                     var item = place
                     item.published = true
                     item.sortOrder = idx + 1
-                    try await firebase.saveAdminPlace(session: currentSession, place: item)
+                    try await firebase.saveAdminPlace(session: currentSession, isStaff: isStaff, place: item)
                     count += 1
                 }
             }
+            try? await firebase.seedMissingRegionsIfNeeded(session: currentSession)
             statusMessage = count > 0
                 ? "\(count) شوێنی بنەڕەتی نێردرا بۆ فایەربەیس"
-                : "هەموو ٢٤ شوێنەکە لە فایەربەیسدا هەن"
+                : "هەموو ٢٤ شوێنەکە و بەشەکان لە فایەربەیسدا هەن"
             await refreshFromFirebase()
         } catch {
             errorMessage = error.localizedDescription
@@ -212,12 +274,12 @@ final class TouristStore: ObservableObject {
     }
 
     func saveAdminPlace(_ place: TouristPlace, completion: @escaping () -> Void) {
-        guard let currentSession = session, currentSession.isAdmin else { return }
+        guard let currentSession = session, isStaff else { return }
         Task {
             isMutating = true
             errorMessage = nil
             do {
-                try await firebase.saveAdminPlace(session: currentSession, place: place)
+                try await firebase.saveAdminPlace(session: currentSession, isStaff: isStaff, place: place)
                 statusMessage = "«\(place.nameKu)» پاشەکەوت کرا و لە ئایفۆن و ئەندرۆیددا نوێ بووەوە"
                 await refreshFromFirebase()
                 isMutating = false
@@ -242,16 +304,58 @@ final class TouristStore: ObservableObject {
     }
 
     func deleteAdminPlace(_ place: TouristPlace, completion: @escaping () -> Void) {
+        guard let currentSession = session, isStaff else { return }
+        Task {
+            isMutating = true
+            errorMessage = nil
+            do {
+                try await firebase.deleteAdminPlace(session: currentSession, isStaff: isStaff, placeId: place.id)
+                statusMessage = "«\(place.nameKu)» سڕایەوە"
+                await refreshFromFirebase()
+                isMutating = false
+                completion()
+            } catch {
+                isMutating = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func saveRegion(_ region: EditableRegion, completion: @escaping () -> Void) {
+        guard let currentSession = session, isStaff else { return }
+        Task {
+            isMutating = true
+            errorMessage = nil
+            do {
+                try await firebase.saveRegion(session: currentSession, isStaff: isStaff, region: region)
+                statusMessage = "بەشی «\(region.titleKu)» نوێ کرایەوە"
+                await refreshFromFirebase()
+                isMutating = false
+                completion()
+            } catch {
+                isMutating = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func setUserHelperRole(_ account: UserAccountRecord, makeHelper: Bool) {
         guard let currentSession = session, currentSession.isAdmin else { return }
         Task {
             isMutating = true
             errorMessage = nil
             do {
-                try await firebase.deleteAdminPlace(session: currentSession, placeId: place.id)
-                statusMessage = "«\(place.nameKu)» سڕایەوە"
+                try await firebase.setUserHelperRole(
+                    session: currentSession,
+                    targetUid: account.uid,
+                    targetEmail: account.email,
+                    makeHelper: makeHelper
+                )
+                statusMessage = makeHelper
+                    ? "«\(account.email)» کرا بە هێڵپەر"
+                    : "«\(account.email)» گەڕێندرایەوە بۆ مێمبەر"
                 await refreshFromFirebase()
                 isMutating = false
-                completion()
             } catch {
                 isMutating = false
                 errorMessage = error.localizedDescription

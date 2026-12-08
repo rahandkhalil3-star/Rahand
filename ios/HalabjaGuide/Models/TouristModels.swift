@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum TouristRegion: String, CaseIterable, Identifiable {
     case hawraman = "hawraman"
@@ -20,6 +21,18 @@ enum TouristRegion: String, CaseIterable, Identifiable {
         case .mountainsResorts: return "MOUNTAINS_RESORTS"
         case .orchardsVillages: return "ORCHARDS_VILLAGES"
         case .sirwanPlain: return "SIRWAN_PLAIN"
+        }
+    }
+
+    var defaultSortOrder: Int {
+        switch self {
+        case .ahmadawaZalm: return 1
+        case .hawraman: return 2
+        case .mountainsResorts: return 3
+        case .cityHeritage: return 4
+        case .oldQuarters: return 5
+        case .orchardsVillages: return 6
+        case .sirwanPlain: return 7
         }
     }
 
@@ -120,6 +133,8 @@ struct TouristPlace: Identifiable, Hashable {
     var highlightsKu: [String]
     var visitorTipsKu: String
     var bannerName: String
+    var customImageBase64: String? = nil
+    var customImageUrl: String? = nil
     var published: Bool = true
     var sortOrder: Int = 100
 
@@ -133,9 +148,137 @@ struct TouristPlace: Identifiable, Hashable {
         lhs.subtitleKu == rhs.subtitleKu &&
         lhs.region == rhs.region &&
         lhs.category == rhs.category &&
+        lhs.latitude == rhs.latitude &&
+        lhs.longitude == rhs.longitude &&
         lhs.isFeatured == rhs.isFeatured &&
         lhs.published == rhs.published &&
-        lhs.bannerName == rhs.bannerName
+        lhs.bannerName == rhs.bannerName &&
+        lhs.customImageBase64 == rhs.customImageBase64 &&
+        lhs.customImageUrl == rhs.customImageUrl
+    }
+}
+
+struct EditableRegion: Identifiable, Hashable {
+    let region: TouristRegion
+    var titleKu: String
+    var published: Bool
+    var sortOrder: Int
+
+    var id: String { region.firestoreKey }
+
+    static var defaults: [EditableRegion] {
+        TouristRegion.allCases
+            .map { EditableRegion(region: $0, titleKu: $0.titleKu, published: true, sortOrder: $0.defaultSortOrder) }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+}
+
+enum StaffRole: String, Codable {
+    case admin = "ADMIN"
+    case helper = "HELPER"
+    case member = "MEMBER"
+
+    var labelKu: String {
+        switch self {
+        case .admin: return "ئەدمین"
+        case .helper: return "هێڵپەر"
+        case .member: return "مێمبەر"
+        }
+    }
+
+    init(firestoreValue: String?) {
+        switch (firestoreValue ?? "").uppercased() {
+        case "ADMIN": self = .admin
+        case "HELPER": self = .helper
+        default: self = .member
+        }
+    }
+}
+
+struct UserAccountRecord: Identifiable {
+    let uid: String
+    let email: String
+    let displayName: String
+    let provider: String
+    var role: StaffRole
+    let lastLoginAt: Date?
+
+    var id: String { uid }
+}
+
+struct HalabjaLocationPreset: Identifiable {
+    let labelKu: String
+    let latitude: Double
+    let longitude: Double
+    var id: String { labelKu }
+}
+
+enum HalabjaMediaAndLocationHelper {
+    static let presets: [HalabjaLocationPreset] = [
+        HalabjaLocationPreset(labelKu: "ناوەندی هەڵەبجە", latitude: 35.1785, longitude: 45.9868),
+        HalabjaLocationPreset(labelKu: "مۆنۆمێنتی هەڵەبجە", latitude: 35.1844, longitude: 45.9735),
+        HalabjaLocationPreset(labelKu: "تاڤگەی ئەحمەدئاوا", latitude: 35.3086, longitude: 46.0667),
+        HalabjaLocationPreset(labelKu: "سەرچاوەی زەڵم", latitude: 35.3097, longitude: 46.0861),
+        HalabjaLocationPreset(labelKu: "خورماڵ", latitude: 35.2994, longitude: 46.0289),
+        HalabjaLocationPreset(labelKu: "بیارە", latitude: 35.2256, longitude: 46.1208),
+        HalabjaLocationPreset(labelKu: "تەوێڵە", latitude: 35.2067, longitude: 46.1856),
+        HalabjaLocationPreset(labelKu: "شاخی شنروێ", latitude: 35.1583, longitude: 45.9958),
+        HalabjaLocationPreset(labelKu: "قەزای سیروان", latitude: 35.2336, longitude: 45.9017)
+    ]
+
+    static func parseCoordinates(from input: String) -> (Double, Double)? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let patterns = [
+            #"@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)"#,
+            #"(?:q|ll|destination|center|sll)=(-?\d{1,2}\.\d+)[,%2C+\s]+(-?\d{1,3}\.\d+)"#,
+            #"!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)"#,
+            #"(-?\d{1,2}\.\d{3,})\s*[,،\s]\s*(-?\d{1,3}\.\d{3,})"#
+        ]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern),
+               let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+               match.numberOfRanges >= 3,
+               let latRange = Range(match.range(at: 1), in: trimmed),
+               let lngRange = Range(match.range(at: 2), in: trimmed),
+               let lat = Double(trimmed[latRange]),
+               let lng = Double(trimmed[lngRange]),
+               (-90.0...90.0).contains(lat),
+               (-180.0...180.0).contains(lng) {
+                return (lat, lng)
+            }
+        }
+        return nil
+    }
+
+    static func encodeJPEGToBase64(_ data: Data, maxDimension: CGFloat = 900, maxChars: Int = 460_000) -> String? {
+        guard let image = UIImage(data: data) else { return nil }
+        let size = image.size
+        let maxSide = max(size.width, size.height)
+        let scaledImage: UIImage
+        if maxSide > maxDimension, maxSide > 0 {
+            let scale = maxDimension / maxSide
+            let newSize = CGSize(width: max(1, floor(size.width * scale)), height: max(1, floor(size.height * scale)))
+            let renderer = UIGraphicsImageRenderer(size: newSize)
+            scaledImage = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: newSize))
+            }
+        } else {
+            scaledImage = image
+        }
+
+        var quality: CGFloat = 0.76
+        while quality >= 0.35 {
+            if let jpegData = scaledImage.jpegData(compressionQuality: quality) {
+                let b64 = jpegData.base64EncodedString()
+                if b64.count <= maxChars {
+                    return b64
+                }
+            }
+            quality -= 0.10
+        }
+        return nil
     }
 }
 

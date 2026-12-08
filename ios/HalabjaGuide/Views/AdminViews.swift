@@ -1,8 +1,11 @@
 import SwiftUI
+import PhotosUI
+import UIKit
 
 struct InAppAdminView: View {
     @EnvironmentObject private var store: TouristStore
 
+    @State private var selectedSectionTab: Int = 0
     @State private var searchText = ""
     @State private var isAddingNew = false
     @State private var editingPlace: TouristPlace? = nil
@@ -20,45 +23,59 @@ struct InAppAdminView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("پانێڵی ئەدمینی هەڵەبجە")
+                            Text(store.isAdmin ? "پانێڵی ئەدمینی هەڵەبجە" : "پانێڵی هێڵپەر")
                                 .font(.title3.bold())
                                 .foregroundColor(.white)
-                            Text("بەڕێوەبەر: \(store.session?.email ?? FirebaseConfig.adminEmail)")
+                            Text(store.session?.email ?? FirebaseConfig.adminEmail)
                                 .font(.caption)
                                 .foregroundColor(HalabjaTheme.gold)
                         }
                         Spacer()
-                        Button {
-                            isAddingNew = true
-                        } label: {
-                            Label("شوێنی نوێ", systemImage: "plus.circle.fill")
-                                .font(.subheadline.bold())
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.white.opacity(0.2))
-                                .foregroundColor(.white)
-                                .clipShape(Capsule())
+                        if selectedSectionTab == 0 {
+                            Button {
+                                isAddingNew = true
+                            } label: {
+                                Label("شوێنی نوێ", systemImage: "plus.circle.fill")
+                                    .font(.subheadline.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.2))
+                                    .foregroundColor(.white)
+                                    .clipShape(Capsule())
+                            }
                         }
                     }
 
-                    Button {
-                        Task { await store.seedDefaultPlaces(overwriteExisting: false) }
-                    } label: {
-                        Label("هاوردەکردنی ٢٤ شوێنە بنەڕەتییەکە", systemImage: "icloud.and.arrow.up.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(Color.white.opacity(0.15))
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    Picker("بەشەکانی بەڕێوەبردن", selection: $selectedSectionTab) {
+                        Text("شوێنەکان").tag(0)
+                        Text("بەشەکان").tag(1)
+                        if store.isAdmin {
+                            Text("بەکارهێنەران").tag(2)
+                        }
                     }
-                    .disabled(store.isMutating)
+                    .pickerStyle(.segmented)
+                    .colorScheme(.dark)
+
+                    if selectedSectionTab == 0 && store.isAdmin {
+                        Button {
+                            Task { await store.seedDefaultPlaces(overwriteExisting: false) }
+                        } label: {
+                            Label("هاوردەکردنی ٢٤ شوێنە بنەڕەتییەکە", systemImage: "icloud.and.arrow.up.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(Color.white.opacity(0.15))
+                                .foregroundColor(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        .disabled(store.isMutating)
+                    }
                 }
                 .padding(16)
-                .background(HalabjaTheme.crimson)
+                .background(store.isAdmin ? HalabjaTheme.crimson : HalabjaTheme.emerald)
 
                 if store.isMutating || store.isSyncing {
                     ProgressView()
@@ -105,69 +122,12 @@ struct InAppAdminView: View {
                     .padding(.top, 8)
                 }
 
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.secondary)
-                    TextField("گەڕان لە شوێنەکان...", text: $searchText)
-                        .textFieldStyle(.plain)
-                }
-                .padding(10)
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-
-                List {
-                    ForEach(filteredAdminPlaces) { place in
-                        HStack(spacing: 12) {
-                            BundleImageView(imageName: place.bannerName)
-                                .frame(width: 60, height: 60)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(place.nameKu)
-                                    .font(.headline)
-                                    .lineLimit(1)
-                                Text(place.subtitleKu)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                                Text(place.published ? "بڵاوکراوە" : "شاردراوە")
-                                    .font(.caption2.bold())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(place.published ? HalabjaTheme.emerald.opacity(0.14) : Color.red.opacity(0.14))
-                                    .foregroundColor(place.published ? HalabjaTheme.emerald : .red)
-                                    .clipShape(Capsule())
-                            }
-
-                            Spacer()
-
-                            Button {
-                                store.togglePublished(place)
-                            } label: {
-                                Image(systemName: place.published ? "eye.fill" : "eye.slash.fill")
-                                    .foregroundColor(place.published ? HalabjaTheme.emerald : .red)
-                            }
-                            .buttonStyle(.borderless)
-
-                            Button {
-                                store.toggleFeatured(place)
-                            } label: {
-                                Image(systemName: place.isFeatured ? "star.fill" : "star")
-                                    .foregroundColor(place.isFeatured ? HalabjaTheme.gold : .secondary)
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            editingPlace = place
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .refreshable {
-                    await store.refreshFromFirebase()
+                if selectedSectionTab == 1 {
+                    AdminRegionsTabView()
+                } else if selectedSectionTab == 2 && store.isAdmin {
+                    AdminUsersTabView()
+                } else {
+                    placesListContent
                 }
             }
             .sheet(isPresented: $isAddingNew) {
@@ -177,6 +137,79 @@ struct InAppAdminView: View {
             .sheet(item: $editingPlace) { place in
                 AdminPlaceEditorSheet(initialPlace: place)
                     .environmentObject(store)
+            }
+        }
+    }
+
+    private var placesListContent: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(.secondary)
+                TextField("گەڕان لە شوێنەکان...", text: $searchText)
+                    .textFieldStyle(.plain)
+            }
+            .padding(10)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+
+            List {
+                ForEach(filteredAdminPlaces) { place in
+                    HStack(spacing: 12) {
+                        BundleImageView(
+                            imageName: place.bannerName,
+                            customImageBase64: place.customImageBase64,
+                            customImageUrl: place.customImageUrl
+                        )
+                        .frame(width: 60, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(place.nameKu)
+                                .font(.headline)
+                                .lineLimit(1)
+                            Text(place.subtitleKu)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                            Text(place.published ? "بڵاوکراوە" : "شاردراوە")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(place.published ? HalabjaTheme.emerald.opacity(0.14) : Color.red.opacity(0.14))
+                                .foregroundColor(place.published ? HalabjaTheme.emerald : .red)
+                                .clipShape(Capsule())
+                        }
+
+                        Spacer()
+
+                        Button {
+                            store.togglePublished(place)
+                        } label: {
+                            Image(systemName: place.published ? "eye.fill" : "eye.slash.fill")
+                                .foregroundColor(place.published ? HalabjaTheme.emerald : .red)
+                        }
+                        .buttonStyle(.borderless)
+
+                        Button {
+                            store.toggleFeatured(place)
+                        } label: {
+                            Image(systemName: place.isFeatured ? "star.fill" : "star")
+                                .foregroundColor(place.isFeatured ? HalabjaTheme.gold : .secondary)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        editingPlace = place
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .refreshable {
+                await store.refreshFromFirebase()
             }
         }
     }
@@ -197,15 +230,20 @@ private struct AdminPlaceEditorSheet: View {
     @State private var distanceKu: String = "١٠ کم"
     @State private var latText: String = "35.1785"
     @State private var lngText: String = "45.9868"
+    @State private var mapsLinkInput: String = ""
     @State private var sortOrderText: String = "25"
     @State private var isFeatured: Bool = false
     @State private var published: Bool = true
     @State private var bannerName: String = "img_hawraman_ahmadawa"
+    @State private var customImageBase64: String? = nil
+    @State private var customImageUrlText: String = ""
+    @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var guideOverviewKu: String = ""
     @State private var descriptionKu: String = ""
     @State private var highlightsText: String = ""
     @State private var visitorTipsKu: String = ""
     @State private var validationError: String? = nil
+    @State private var locationFeedback: String? = nil
     @State private var showDeleteConfirm = false
 
     private var isNew: Bool { initialPlace == nil }
@@ -219,6 +257,65 @@ private struct AdminPlaceEditorSheet: View {
                         .font(.caption)
                 }
 
+                Section("وێنەی شوێن (لە گەلەری یان بەستەر)") {
+                    BundleImageView(
+                        imageName: bannerName,
+                        customImageBase64: customImageBase64,
+                        customImageUrl: customImageUrlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : customImageUrlText
+                    )
+                    .frame(height: 170)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                        Label("هەڵبژاردنی وێنە لە گەلەری", systemImage: "photo.on.rectangle.angled")
+                            .foregroundColor(HalabjaTheme.emerald)
+                    }
+                    .onChange(of: selectedPhotoItem) { newItem in
+                        guard let newItem else { return }
+                        Task {
+                            if let data = try? await newItem.loadTransferable(type: Data.self),
+                               let encoded = HalabjaMediaAndLocationHelper.encodeJPEGToBase64(data) {
+                                await MainActor.run {
+                                    customImageBase64 = encoded
+                                    customImageUrlText = ""
+                                    validationError = nil
+                                }
+                            } else {
+                                await MainActor.run {
+                                    validationError = "نەتوانرا وێنەکە بگۆڕدرێت؛ وێنەیەکی تر هەڵبژێرە."
+                                }
+                            }
+                        }
+                    }
+
+                    TextField("یان بەستەری وێنە (https://...)", text: $customImageUrlText)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .onChange(of: customImageUrlText) { newVal in
+                            if !newVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                customImageBase64 = nil
+                            }
+                        }
+
+                    if (customImageBase64?.isEmpty == false) || !customImageUrlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(role: .destructive) {
+                            customImageBase64 = nil
+                            customImageUrlText = ""
+                            selectedPhotoItem = nil
+                        } label: {
+                            Label("لابردنی وێنەی تایبەت و گەڕانەوە بۆ بنەڕەتی", systemImage: "trash")
+                        }
+                    }
+
+                    Picker("وێنەی یەدەگی ئەپ", selection: $bannerName) {
+                        Text("سروشت و هەورامان").tag("img_hawraman_ahmadawa")
+                        Text("مۆنۆمێنت و چیا").tag("img_halabja_monument")
+                        Text("بازاڕ و کەلەپوور").tag("img_halabja_bazaar")
+                    }
+                }
+
                 Section("ناسنامە و ناونیشان") {
                     TextField("ID (بە ئینگلیزی)", text: $idText)
                         .disabled(!isNew)
@@ -229,9 +326,9 @@ private struct AdminPlaceEditorSheet: View {
                 }
 
                 Section("ناوچە و جۆر") {
-                    Picker("ناوچە", selection: $region) {
+                    Picker("بەش / ناوچە", selection: $region) {
                         ForEach(TouristRegion.allCases) { item in
-                            Text(item.titleKu).tag(item)
+                            Text(store.regionTitle(item)).tag(item)
                         }
                     }
                     Picker("جۆر", selection: $category) {
@@ -239,20 +336,67 @@ private struct AdminPlaceEditorSheet: View {
                             Text(item.labelKu).tag(item)
                         }
                     }
-                    Picker("وێنە", selection: $bannerName) {
-                        Text("سروشت و هەورامان").tag("img_hawraman_ahmadawa")
-                        Text("مۆنۆمێنت و چیا").tag("img_halabja_monument")
-                        Text("بازاڕ و کەلەپوور").tag("img_halabja_bazaar")
-                    }
                 }
 
-                Section("پۆتان و وردەکاری") {
+                Section("لۆکەیشن و پۆتانە جوگرافییەکان") {
+                    HStack {
+                        TextField("بەستەری Google / Apple Maps لێرە دابنێ", text: $mapsLinkInput)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                        Button("دەرهێنان") {
+                            if let (lat, lng) = HalabjaMediaAndLocationHelper.parseCoordinates(from: mapsLinkInput) {
+                                latText = String(format: "%.5f", lat)
+                                lngText = String(format: "%.5f", lng)
+                                locationFeedback = "پۆتانەکان بە سەرکەوتوویی وەرگیران ✓"
+                            } else {
+                                locationFeedback = "لینکی نەخشە یان پۆتانەکان نادروستن"
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(HalabjaTheme.emerald)
+                    }
+
+                    if let locationFeedback {
+                        Text(locationFeedback)
+                            .font(.caption)
+                            .foregroundColor(HalabjaTheme.emerald)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(HalabjaMediaAndLocationHelper.presets) { preset in
+                                Button(preset.labelKu) {
+                                    latText = String(preset.latitude)
+                                    lngText = String(preset.longitude)
+                                    locationFeedback = "لۆکەیشنی «\(preset.labelKu)» دانرا"
+                                }
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(HalabjaTheme.emerald.opacity(0.12))
+                                .foregroundColor(HalabjaTheme.emerald)
+                                .clipShape(Capsule())
+                            }
+                        }
+                    }
+
+                    TextField("Latitude", text: $latText)
+                        .keyboardType(.numbersAndPunctuation)
+                    TextField("Longitude", text: $lngText)
+                        .keyboardType(.numbersAndPunctuation)
+
+                    Button {
+                        if let lat = Double(latText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                           let lng = Double(lngText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                           let url = URL(string: "http://maps.apple.com/?ll=\(lat),\(lng)") {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Label("تاقیکردنەوە لە نەخشەی ئەپڵ", systemImage: "map")
+                    }
+
                     TextField("باشترین وەرز", text: $bestSeasonKu)
                     TextField("دووری لە ناوشار", text: $distanceKu)
-                    TextField("Latitude", text: $latText)
-                        .keyboardType(.decimalPad)
-                    TextField("Longitude", text: $lngText)
-                        .keyboardType(.decimalPad)
                     TextField("ڕیزبەندی", text: $sortOrderText)
                         .keyboardType(.numberPad)
                 }
@@ -329,6 +473,8 @@ private struct AdminPlaceEditorSheet: View {
                     isFeatured = p.isFeatured
                     published = p.published
                     bannerName = p.bannerName
+                    customImageBase64 = p.customImageBase64
+                    customImageUrlText = p.customImageUrl ?? ""
                     guideOverviewKu = p.guideOverviewKu
                     descriptionKu = p.descriptionKu
                     highlightsText = p.highlightsKu.joined(separator: "\n")
@@ -348,6 +494,7 @@ private struct AdminPlaceEditorSheet: View {
         let cleanDesc = descriptionKu.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanOverview = guideOverviewKu.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanTips = visitorTipsKu.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanUrl = customImageUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !cleanId.isEmpty else { validationError = "ID بنووسە"; return }
         guard !cleanName.isEmpty else { validationError = "ناوی شوێن بنووسە"; return }
@@ -355,6 +502,11 @@ private struct AdminPlaceEditorSheet: View {
         guard !cleanDesc.isEmpty else { validationError = "وەسف بنووسە"; return }
         guard !cleanOverview.isEmpty else { validationError = "وتەی ڕێبەر بنووسە"; return }
         guard !cleanTips.isEmpty else { validationError = "ڕێنمایی گەشتیاران بنووسە"; return }
+
+        if !cleanUrl.isEmpty && !cleanUrl.hasPrefix("https://") {
+            validationError = "بەستەری وێنە دەبێت بە https:// دەست پێ بکات"
+            return
+        }
 
         guard let lat = Double(latText.trimmingCharacters(in: .whitespacesAndNewlines)),
               let lng = Double(lngText.trimmingCharacters(in: .whitespacesAndNewlines)) else {
@@ -384,6 +536,8 @@ private struct AdminPlaceEditorSheet: View {
             highlightsKu: Array(highlights),
             visitorTipsKu: cleanTips,
             bannerName: bannerName,
+            customImageBase64: (customImageBase64?.isEmpty == false) ? customImageBase64 : nil,
+            customImageUrl: cleanUrl.isEmpty ? nil : cleanUrl,
             published: published,
             sortOrder: Int(sortOrderText) ?? 100
         )

@@ -31,10 +31,10 @@ struct HalabjaGuideApp: App {
                             }
                             .tag(2)
 
-                        if store.isAdmin {
+                        if store.isStaff {
                             InAppAdminView()
                                 .tabItem {
-                                    Label("ئەدمین", systemImage: "slider.horizontal.3")
+                                    Label(store.isAdmin ? "ئەدمین" : "بەڕێوەبردن", systemImage: "slider.horizontal.3")
                                 }
                                 .tag(3)
                         }

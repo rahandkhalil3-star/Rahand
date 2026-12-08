@@ -63,6 +63,8 @@ data class AdminPlaceItem(
     val highlightsKu: List<String> = emptyList(),
     val visitorTipsKu: String = "",
     val bannerKey: String = AdminBannerOption.HAWRAMAN.key,
+    val customImageBase64: String? = null,
+    val customImageUrl: String? = null,
     val sortOrder: Long = 100L,
     val updatedBy: String = ""
 )
@@ -86,6 +88,8 @@ data class FirestoreAdminPlace(
     val highlightsKu: List<String> = emptyList(),
     val visitorTipsKu: String = "",
     val bannerKey: String = AdminBannerOption.HAWRAMAN.key,
+    val customImageBase64: String? = null,
+    val customImageUrl: String? = null,
     val sortOrder: Long = 0L,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -108,6 +112,8 @@ data class FirestoreAdminPlace(
         highlightsKu = highlightsKu,
         visitorTipsKu = visitorTipsKu,
         bannerKey = bannerKey,
+        customImageBase64 = customImageBase64?.takeIf { it.isNotBlank() },
+        customImageUrl = customImageUrl?.takeIf { it.isNotBlank() },
         sortOrder = sortOrder,
         updatedBy = updatedBy
     )

@@ -55,9 +55,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.EditableRegion
 import com.example.model.PlaceUserState
 import com.example.model.TouristPlace
 import com.example.model.TouristRegion
+import com.example.ui.components.PlaceBannerImage
 import com.example.ui.theme.HawramanGold
 import com.example.ui.theme.PomegranateCrimson
 
@@ -66,6 +68,8 @@ fun TouristExploreScreen(
     allPlacesCount: Int,
     featuredPlaces: List<TouristPlace>,
     filteredPlaces: List<TouristPlace>,
+    regions: List<EditableRegion>,
+    regionTitleLookup: (TouristRegion) -> String,
     searchQuery: String,
     selectedRegion: TouristRegion?,
     userStates: Map<String, PlaceUserState>,
@@ -140,11 +144,11 @@ fun TouristExploreScreen(
                     label = { Text("هەموو شوێنەکان ($allPlacesCount)") },
                     modifier = Modifier.testTag("filter_all_regions")
                 )
-                TouristRegion.entries.forEach { region ->
+                regions.forEach { editableRegion ->
                     FilterChip(
-                        selected = selectedRegion == region,
-                        onClick = { onRegionSelect(region) },
-                        label = { Text(region.titleKu) }
+                        selected = selectedRegion == editableRegion.region,
+                        onClick = { onRegionSelect(editableRegion.region) },
+                        label = { Text(editableRegion.titleKu) }
                     )
                 }
             }
@@ -167,6 +171,7 @@ fun TouristExploreScreen(
                         items(featuredPlaces, key = { "feat_${it.id}" }) { place ->
                             FeaturedTouristCard(
                                 place = place,
+                                regionTitle = regionTitleLookup(place.region),
                                 isFavorite = userStates[place.id]?.isFavorite == true,
                                 onClick = { onPlaceClick(place) },
                                 onToggleFavorite = { onToggleFavorite(place.id) }
@@ -187,7 +192,7 @@ fun TouristExploreScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = selectedRegion?.titleKu ?: "تەواوی شوێنە گەشتیارییەکان",
+                    text = selectedRegion?.let(regionTitleLookup) ?: "تەواوی شوێنە گەشتیارییەکان",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -348,6 +353,7 @@ private fun HalabjaGuideHeroBanner(
 @Composable
 private fun FeaturedTouristCard(
     place: TouristPlace,
+    regionTitle: String,
     isFavorite: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -361,8 +367,10 @@ private fun FeaturedTouristCard(
             .testTag("featured_card_${place.id}")
     ) {
         Box(modifier = Modifier.height(175.dp)) {
-            Image(
-                painter = painterResource(id = place.bannerRes),
+            PlaceBannerImage(
+                bannerRes = place.bannerRes,
+                customImageBase64 = place.customImageBase64,
+                customImageUrl = place.customImageUrl,
                 contentDescription = place.nameKu,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
@@ -403,7 +411,7 @@ private fun FeaturedTouristCard(
                     color = place.region.accentColor
                 ) {
                     Text(
-                        text = place.region.titleKu,
+                        text = regionTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -456,8 +464,10 @@ fun TouristPlaceListCard(
                     .size(92.dp)
                     .clip(RoundedCornerShape(14.dp))
             ) {
-                Image(
-                    painter = painterResource(id = place.bannerRes),
+                PlaceBannerImage(
+                    bannerRes = place.bannerRes,
+                    customImageBase64 = place.customImageBase64,
+                    customImageUrl = place.customImageUrl,
                     contentDescription = place.nameKu,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()

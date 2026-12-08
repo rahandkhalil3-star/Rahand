@@ -34,10 +34,15 @@ service cloud.firestore {
         request.auth.token.email == 'rahand.plus1@gmail.com';
     }
 
-    // Full Admin check (for single-doc operations)
-    function isAdmin() {
-      return isBootstrappedAdmin() ||
-        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    // Helper role check (granted only by bootstrapped Admin via /helpers/{uid})
+    function isHelper() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/helpers/$(request.auth.uid));
+    }
+
+    // Staff = Admin or Helper (can manage places & sections, but ONLY Admin can view/manage users)
+    function isStaff() {
+      return isBootstrappedAdmin() || isHelper();
     }
 
     function isValidRegion(region) {
@@ -71,6 +76,14 @@ service cloud.firestore {
       ];
     }
 
+    function isValidOptionalCustomImage(data) {
+      return (!('customImageBase64' in data) || data.customImageBase64 == null ||
+          (data.customImageBase64 is string && data.customImageBase64.size() <= 550000)) &&
+        (!('customImageUrl' in data) || data.customImageUrl == null ||
+          (data.customImageUrl is string && data.customImageUrl.size() <= 1000 &&
+            (data.customImageUrl == '' || data.customImageUrl.matches('^https://.*'))));
+    }
+
     function isValidTouristPlace(data) {
       return data.nameKu is string && data.nameKu.size() >= 1 && data.nameKu.size() <= 120 &&
         data.subtitleKu is string && data.subtitleKu.size() >= 1 && data.subtitleKu.size() <= 200 &&
@@ -88,7 +101,17 @@ service cloud.firestore {
         (data.highlightsKu.size() == 0 || data.highlightsKu[0] is string) &&
         data.visitorTipsKu is string && data.visitorTipsKu.size() >= 1 && data.visitorTipsKu.size() <= 1000 &&
         data.bannerKey is string && isValidBannerKey(data.bannerKey) &&
+        isValidOptionalCustomImage(data) &&
         data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTouristRegion(data) {
+      return data.titleKu is string && data.titleKu.size() >= 1 && data.titleKu.size() <= 120 &&
+        data.published is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -102,18 +125,32 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidAdminMember(data) {
-      return data.email is string && data.email.size() >= 5 && data.email.size() <= 200 &&
+    function isValidRole(role) {
+      return role in ['MEMBER', 'HELPER', 'ADMIN'];
+    }
+
+    function isValidUserAccount(data) {
+      return data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 60 &&
+        data.role is string && isValidRole(data.role) &&
+        data.lastLoginAt is timestamp && data.lastLoginAt <= request.time &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoleMember(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
         data.addedBy is string && data.addedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
-    // Shared Tourist Places Catalog
+    // Shared Tourist Places Catalog (Admin + Helpers can create/edit/delete; regular users read published)
     match /tourist_places/{placeId} {
-      allow get: if isSignedIn() && isValidId(placeId) && (existing().published == true || isAdmin());
-      allow list: if isSignedIn() && (existing().published == true || isBootstrappedAdmin());
+      allow get: if isSignedIn() && isValidId(placeId) && (existing().published == true || isStaff());
+      allow list: if isSignedIn() && (existing().published == true || isStaff());
 
-      allow create: if isAdmin() &&
+      allow create: if isStaff() &&
         isValidId(placeId) &&
         incoming().keys().hasAll([
           'nameKu', 'subtitleKu', 'region', 'category', 'bestSeasonKu',
@@ -125,11 +162,12 @@ service cloud.firestore {
           'nameKu', 'subtitleKu', 'region', 'category', 'bestSeasonKu',
           'distanceFromCenterKu', 'latitude', 'longitude', 'featured',
           'published', 'descriptionKu', 'guideOverviewKu', 'highlightsKu',
-          'visitorTipsKu', 'bannerKey', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt'
+          'visitorTipsKu', 'bannerKey', 'customImageBase64', 'customImageUrl',
+          'sortOrder', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidTouristPlace(incoming());
 
-      allow update: if isAdmin() &&
+      allow update: if isStaff() &&
         isValidId(placeId) &&
         isValidTouristPlace(incoming()) &&
         incoming().createdAt == existing().createdAt &&
@@ -137,10 +175,31 @@ service cloud.firestore {
           'nameKu', 'subtitleKu', 'region', 'category', 'bestSeasonKu',
           'distanceFromCenterKu', 'latitude', 'longitude', 'featured',
           'published', 'descriptionKu', 'guideOverviewKu', 'highlightsKu',
-          'visitorTipsKu', 'bannerKey', 'sortOrder', 'updatedBy', 'updatedAt'
+          'visitorTipsKu', 'bannerKey', 'customImageBase64', 'customImageUrl',
+          'sortOrder', 'updatedBy', 'updatedAt'
         ]);
 
-      allow delete: if isAdmin() && isValidId(placeId);
+      allow delete: if isStaff() && isValidId(placeId);
+    }
+
+    // Shared Editable Regions / Sections (Admin + Helpers can edit section names, sort order, visibility)
+    match /tourist_regions/{regionId} {
+      allow get: if isSignedIn() && isValidRegion(regionId) && (existing().published == true || isStaff());
+      allow list: if isSignedIn() && (existing().published == true || isStaff());
+
+      allow create: if isStaff() &&
+        isValidRegion(regionId) &&
+        incoming().keys().hasAll(['titleKu', 'published', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['titleKu', 'published', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        isValidTouristRegion(incoming());
+
+      allow update: if isStaff() &&
+        isValidRegion(regionId) &&
+        isValidTouristRegion(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['titleKu', 'published', 'sortOrder', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isStaff() && isValidRegion(regionId);
     }
 
     // User-scoped favorites, visited marks, and personal notes
@@ -163,6 +222,56 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidId(placeId);
     }
 
+    // Signed-in User Accounts Directory
+    // ONLY Bootstrapped Admin can list all user accounts & promote/demote roles.
+    // Helpers CANNOT list or read other users' accounts!
+    match /user_accounts/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'email', 'displayName', 'provider', 'role', 'lastLoginAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'email', 'displayName', 'provider', 'role', 'lastLoginAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserAccount(incoming()) &&
+        (incoming().role == 'MEMBER' || (isBootstrappedAdmin() && incoming().role == 'ADMIN'));
+
+      allow update: if isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'displayName', 'provider', 'lastLoginAt', 'updatedAt'
+            ])) ||
+          (isBootstrappedAdmin() &&
+            incoming().role in ['MEMBER', 'HELPER'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+        );
+
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    // Helpers registry (managed exclusively by Bootstrapped Admin)
+    match /helpers/{helperUid} {
+      allow get: if isSignedIn() && isValidId(helperUid) && (request.auth.uid == helperUid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(helperUid) &&
+        incoming().keys().hasAll(['email', 'addedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'addedBy', 'createdAt']) &&
+        isValidRoleMember(incoming());
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(helperUid);
+    }
+
     // Admins registry
     match /admins/{adminUid} {
       allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrappedAdmin());
@@ -172,7 +281,7 @@ service cloud.firestore {
         isValidId(adminUid) &&
         incoming().keys().hasAll(['email', 'addedBy', 'createdAt']) &&
         incoming().keys().hasOnly(['email', 'addedBy', 'createdAt']) &&
-        isValidAdminMember(incoming());
+        isValidRoleMember(incoming());
 
       allow update: if false;
       allow delete: if isBootstrappedAdmin() && isValidId(adminUid);

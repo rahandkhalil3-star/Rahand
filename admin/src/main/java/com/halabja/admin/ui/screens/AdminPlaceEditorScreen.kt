@@ -464,6 +464,8 @@ fun AdminPlaceEditorScreen(
                                     highlightsKu = highlights,
                                     visitorTipsKu = visitorTipsKu.trim(),
                                     bannerKey = bannerKey,
+                                    customImageBase64 = initialPlace?.customImageBase64,
+                                    customImageUrl = initialPlace?.customImageUrl,
                                     sortOrder = sort
                                 )
                             )
