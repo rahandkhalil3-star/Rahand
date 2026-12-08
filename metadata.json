@@ -1,0 +1,6 @@
+{
+  "name": "ڕێبەری هەڵەبجە",
+  "description": "ڕێبەری هەڵەبجە — ناسینی تەواوی شوێنە گەشتیاری، سروشتی و مێژووییەکانی هەڵەبجەی شەهید",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
