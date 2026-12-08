@@ -138,6 +138,12 @@ fun AdminDashboardScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = "● گرێدراوە بە ئەپی ڕێبەری هەڵەبجە",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HawramanGold,
+                                maxLines = 1
+                            )
                         }
                         IconButton(
                             onClick = onSignOut,

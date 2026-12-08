@@ -106,7 +106,11 @@ class TouristViewModel(
         val places = (placesRes as? SyncResult.Success)?.data ?: nav.allPlaces
         val states = (statesRes as? SyncResult.Success)?.data ?: nav.userStates
         val updatedSelected = nav.selectedPlace?.let { selected ->
-            places.firstOrNull { it.id == selected.id } ?: selected
+            if (placesRes is SyncResult.Success) {
+                places.firstOrNull { it.id == selected.id }
+            } else {
+                selected
+            }
         }
         val errMsg = mutationErr
             ?: (placesRes as? SyncResult.Error)?.message

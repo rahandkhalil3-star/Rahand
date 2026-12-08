@@ -40,9 +40,16 @@ class AdminViewModel(
     private val isMutating = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
     private val actionError = MutableStateFlow<String?>(null)
+    private var hasAutoSeeded = false
 
     private val livePlaces: StateFlow<AdminFeedState> = repository.observeAllPlaces()
-        .onEach { actionError.value = null }
+        .onEach { list ->
+            actionError.value = null
+            if (list.isEmpty() && !hasAutoSeeded) {
+                hasAutoSeeded = true
+                seedDefaultPlaces(overwriteExisting = false)
+            }
+        }
         .let { flow ->
             kotlinx.coroutines.flow.flow<AdminFeedState> {
                 try {
