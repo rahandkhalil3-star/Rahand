@@ -1,0 +1,69 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare iOS images and app icon
+        run: |
+          mkdir -p ios/HalabjaGuide/Resources
+          for img in img_hawraman_ahmadawa.jpg img_halabja_monument.jpg img_halabja_bazaar.jpg; do
+            if [ -f "app/src/main/res/drawable/$img" ]; then
+              cp "app/src/main/res/drawable/$img" "ios/HalabjaGuide/Resources/$img"
+            fi
+          done
+          if [ -f "app/src/main/res/drawable/ic_launcher_art.jpg" ]; then
+            sips -s format png -z 1024 1024 \
+              "app/src/main/res/drawable/ic_launcher_art.jpg" \
+              --out "ios/HalabjaGuide/Assets.xcassets/AppIcon.appiconset/icon_1024.png"
+          else
+            rm -rf ios/HalabjaGuide/Assets.xcassets/AppIcon.appiconset
+          fi
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app and package IPA
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project HalabjaGuide.xcodeproj \
+            -scheme HalabjaGuide \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../ios-build.log || {
+              echo "### iOS Build Error Log" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 60 ../ios-build.log >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            }
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/HalabjaGuide.app Payload/
+          zip -r -y ../HalabjaGuide.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: halabja-guide-ipa
+          path: HalabjaGuide.ipa
+          if-no-files-found: error
