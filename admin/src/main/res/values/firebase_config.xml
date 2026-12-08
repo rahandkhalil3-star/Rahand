@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-aa15d60c-95ac-4a69-ba7c-b8315477ee04</string>
+    <string name="firebase_project_id" translatable="false">gen-lang-client-0763510157</string>
+    <string name="firebase_app_id" translatable="false">1:571297799025:android:8053c84fbdb48372b674d0</string>
+    <string name="firebase_api_key" translatable="false">AIzaSyBwikAoF6qo9mBM6KnjOswvQMiGAjwGS9s</string>
+    <string name="firebase_storage_bucket" translatable="false">gen-lang-client-0763510157.firebasestorage.app</string>
+    <string name="default_web_client_id" translatable="false">571297799025-cvr3m1hs1nobf0qosb6aqhcd8u6tc5cc.apps.googleusercontent.com</string>
+</resources>

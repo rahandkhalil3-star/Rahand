@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped Admin check (verifies verified email to prevent spoofing; zero DB reads)
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'rahand.plus1@gmail.com';
+    }
+
+    // Full Admin check (for single-doc operations)
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidRegion(region) {
+      return region in [
+        'HAWRAMAN',
+        'AHMADAWA_ZALM',
+        'CITY_HERITAGE',
+        'OLD_QUARTERS',
+        'MOUNTAINS_RESORTS',
+        'ORCHARDS_VILLAGES',
+        'SIRWAN_PLAIN'
+      ];
+    }
+
+    function isValidCategory(category) {
+      return category in [
+        'WATERFALL_SPRING',
+        'HERITAGE_MONUMENT',
+        'MOUNTAIN_RESORT',
+        'ORCHARD_NATURE',
+        'HISTORIC_QUARTER',
+        'MOSQUE_CULTURE'
+      ];
+    }
+
+    function isValidBannerKey(key) {
+      return key in [
+        'img_hawraman_ahmadawa',
+        'img_halabja_monument',
+        'img_halabja_bazaar'
+      ];
+    }
+
+    function isValidTouristPlace(data) {
+      return data.nameKu is string && data.nameKu.size() >= 1 && data.nameKu.size() <= 120 &&
+        data.subtitleKu is string && data.subtitleKu.size() >= 1 && data.subtitleKu.size() <= 200 &&
+        data.region is string && isValidRegion(data.region) &&
+        data.category is string && isValidCategory(data.category) &&
+        data.bestSeasonKu is string && data.bestSeasonKu.size() >= 1 && data.bestSeasonKu.size() <= 100 &&
+        data.distanceFromCenterKu is string && data.distanceFromCenterKu.size() >= 1 && data.distanceFromCenterKu.size() <= 100 &&
+        data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+        data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+        data.featured is bool &&
+        data.published is bool &&
+        data.descriptionKu is string && data.descriptionKu.size() >= 1 && data.descriptionKu.size() <= 2000 &&
+        data.guideOverviewKu is string && data.guideOverviewKu.size() >= 1 && data.guideOverviewKu.size() <= 1000 &&
+        data.highlightsKu is list && data.highlightsKu.size() <= 10 &&
+        (data.highlightsKu.size() == 0 || data.highlightsKu[0] is string) &&
+        data.visitorTipsKu is string && data.visitorTipsKu.size() >= 1 && data.visitorTipsKu.size() <= 1000 &&
+        data.bannerKey is string && isValidBannerKey(data.bannerKey) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlaceUserState(data) {
+      return data.favorite is bool &&
+        data.visited is bool &&
+        data.personalNote is string && data.personalNote.size() <= 1000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminMember(data) {
+      return data.email is string && data.email.size() >= 5 && data.email.size() <= 200 &&
+        data.addedBy is string && data.addedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Shared Tourist Places Catalog
+    match /tourist_places/{placeId} {
+      allow get: if isSignedIn() && isValidId(placeId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isBootstrappedAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(placeId) &&
+        incoming().keys().hasAll([
+          'nameKu', 'subtitleKu', 'region', 'category', 'bestSeasonKu',
+          'distanceFromCenterKu', 'latitude', 'longitude', 'featured',
+          'published', 'descriptionKu', 'guideOverviewKu', 'highlightsKu',
+          'visitorTipsKu', 'bannerKey', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'nameKu', 'subtitleKu', 'region', 'category', 'bestSeasonKu',
+          'distanceFromCenterKu', 'latitude', 'longitude', 'featured',
+          'published', 'descriptionKu', 'guideOverviewKu', 'highlightsKu',
+          'visitorTipsKu', 'bannerKey', 'sortOrder', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTouristPlace(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(placeId) &&
+        isValidTouristPlace(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameKu', 'subtitleKu', 'region', 'category', 'bestSeasonKu',
+          'distanceFromCenterKu', 'latitude', 'longitude', 'featured',
+          'published', 'descriptionKu', 'guideOverviewKu', 'highlightsKu',
+          'visitorTipsKu', 'bannerKey', 'sortOrder', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(placeId);
+    }
+
+    // User-scoped favorites, visited marks, and personal notes
+    match /users/{userId}/place_states/{placeId} {
+      allow get: if isOwner(userId) && isValidId(placeId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(placeId) &&
+        incoming().keys().hasAll(['favorite', 'visited', 'personalNote', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['favorite', 'visited', 'personalNote', 'createdAt', 'updatedAt']) &&
+        isValidPlaceUserState(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(placeId) &&
+        isValidPlaceUserState(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'visited', 'personalNote', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(placeId);
+    }
+
+    // Admins registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(adminUid) &&
+        incoming().keys().hasAll(['email', 'addedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'addedBy', 'createdAt']) &&
+        isValidAdminMember(incoming());
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "TouristPlace": {
+      "title": "TouristPlace",
+      "description": "A tourist, natural, or historical destination in Halabja Province managed by the Admin app and synced to the guide app.",
+      "type": "object",
+      "properties": {
+        "nameKu": {
+          "type": "string",
+          "description": "Kurdish display name of the place"
+        },
+        "subtitleKu": {
+          "type": "string",
+          "description": "Short Kurdish subtitle"
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "HAWRAMAN",
+            "AHMADAWA_ZALM",
+            "CITY_HERITAGE",
+            "OLD_QUARTERS",
+            "MOUNTAINS_RESORTS",
+            "ORCHARDS_VILLAGES",
+            "SIRWAN_PLAIN"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "WATERFALL_SPRING",
+            "HERITAGE_MONUMENT",
+            "MOUNTAIN_RESORT",
+            "ORCHARD_NATURE",
+            "HISTORIC_QUARTER",
+            "MOSQUE_CULTURE"
+          ]
+        },
+        "bestSeasonKu": {
+          "type": "string"
+        },
+        "distanceFromCenterKu": {
+          "type": "string"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "descriptionKu": {
+          "type": "string"
+        },
+        "guideOverviewKu": {
+          "type": "string"
+        },
+        "highlightsKu": {
+          "type": "array"
+        },
+        "visitorTipsKu": {
+          "type": "string"
+        },
+        "bannerKey": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "updatedBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "nameKu",
+        "subtitleKu",
+        "region",
+        "category",
+        "bestSeasonKu",
+        "distanceFromCenterKu",
+        "latitude",
+        "longitude",
+        "featured",
+        "published",
+        "descriptionKu",
+        "guideOverviewKu",
+        "highlightsKu",
+        "visitorTipsKu",
+        "bannerKey",
+        "sortOrder",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlaceUserState": {
+      "title": "PlaceUserState",
+      "description": "User-specific favorite, visited, and personal note state for a tourist place.",
+      "type": "object",
+      "properties": {
+        "favorite": {
+          "type": "boolean"
+        },
+        "visited": {
+          "type": "boolean"
+        },
+        "personalNote": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "favorite",
+        "visited",
+        "personalNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized administrator account record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "addedBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "addedBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/tourist_places/{placeId}": {
+      "schema": {
+        "$ref": "#/entities/TouristPlace"
+      },
+      "description": "Shared Halabja tourist destinations synced between Admin and User apps."
+    },
+    "/users/{userId}/place_states/{placeId}": {
+      "schema": {
+        "$ref": "#/entities/PlaceUserState"
+      },
+      "description": "Private user favorites, visited flags, and personal travel notes."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminMember"
+      },
+      "description": "Authorized admin UIDs allowed to manage tourist_places."
+    }
+  }
+}

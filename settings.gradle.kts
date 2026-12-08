@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "HalabjaQuest"
 
-include(":app")
+include(":app", ":admin")
