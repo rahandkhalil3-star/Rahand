@@ -9,7 +9,7 @@ struct HalabjaGuideApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.session == nil {
+                if store.session == nil && !store.isGuestMode {
                     AuthView()
                 } else {
                     TabView(selection: $selectedTab) {

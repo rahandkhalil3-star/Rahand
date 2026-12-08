@@ -115,7 +115,7 @@ struct AuthView: View {
 
                     if showClientIdEditor {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("کۆدی iOS Client ID لە Firebase (ئەپی com.aistudio.halabjaguide.krdhja) لێرە دابنێ:")
+                            Text("لە Firebase Console پڕۆژەی gen-lang-client-0763510157 ئەپی iOS بە ناونیشانی com.aistudio.halabjaguide.krdhja زیاد بکە و کۆدی CLIENT_ID لێرە دابنێ:")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -146,6 +146,21 @@ struct AuthView: View {
                         .padding(10)
                         .background(Color.black.opacity(0.05))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    Divider()
+                        .padding(.vertical, 2)
+
+                    Button {
+                        store.enterGuestMode()
+                    } label: {
+                        Text("چوونەناوەوە وەک میوان (بینینی ٢٤ شوێنەکە)")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Color.black.opacity(0.06))
+                            .foregroundColor(HalabjaTheme.emerald)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                 }
                 .padding(20)

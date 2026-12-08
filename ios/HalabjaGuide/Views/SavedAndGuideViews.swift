@@ -157,23 +157,43 @@ struct HalabjaGuideInfoView: View {
                 .padding(.horizontal, 16)
 
                 HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("هاوکاتکردنی زیندوو لەسەر هەژمار")
-                            .font(.subheadline.bold())
-                        Text(store.session?.email.isEmpty == false ? (store.session?.email ?? "") : "هەژماری ئەپڵ / گووگڵ")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                    if let currentSession = store.session {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("هاوکاتکردنی زیندوو لەسەر هەژمار")
+                                .font(.subheadline.bold())
+                            Text(currentSession.email.isEmpty ? "هەژماری ئەپڵ / گووگڵ" : currentSession.email)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button("چوونەدەرەوە") {
+                            store.signOut()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color.red.opacity(0.12))
+                        .foregroundColor(.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("بەکارهێنانی بێ هەژمار")
+                                .font(.subheadline.bold())
+                            Text("بۆ هاوکاتکردن و بەشی ئەدمین بچۆ ژوورەوە")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button("چوونەژوورەوە") {
+                            store.exitGuestModeToSignIn()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(HalabjaTheme.emerald.opacity(0.14))
+                        .foregroundColor(HalabjaTheme.emerald)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
-                    Spacer()
-                    Button("چوونەدەرەوە") {
-                        store.signOut()
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.red.opacity(0.12))
-                    .foregroundColor(.red)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .padding(14)
                 .background(Color(.secondarySystemGroupedBackground))

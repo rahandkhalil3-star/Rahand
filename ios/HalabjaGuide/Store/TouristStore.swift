@@ -13,6 +13,9 @@ final class TouristStore: ObservableObject {
     @Published var isMutating: Bool = false
     @Published var errorMessage: String? = nil
     @Published var statusMessage: String? = nil
+    @Published var isGuestMode: Bool = false
+
+    private let guestStatesKey = "halabja_guest_user_states_v1"
 
     private let firebase = FirebaseService.shared
     private var pollTask: Task<Void, Never>?
@@ -60,10 +63,25 @@ final class TouristStore: ObservableObject {
 
     func onSignedIn(_ newSession: AuthSession) {
         session = newSession
+        isGuestMode = false
         hasAutoSeeded = false
         errorMessage = nil
         statusMessage = nil
         startLiveSync()
+    }
+
+    func enterGuestMode() {
+        isGuestMode = true
+        allPlaces = HalabjaTouristData.allPlaces
+        adminAllPlaces = []
+        if let data = UserDefaults.standard.data(forKey: guestStatesKey),
+           let decoded = try? JSONDecoder().decode([String: PlaceUserState].self, from: data) {
+            userStates = decoded
+        }
+    }
+
+    func exitGuestModeToSignIn() {
+        isGuestMode = false
     }
 
     func signOut() {
@@ -71,6 +89,7 @@ final class TouristStore: ObservableObject {
         pollTask = nil
         firebase.saveSession(nil)
         session = nil
+        isGuestMode = false
         adminAllPlaces = []
         userStates = [:]
         allPlaces = HalabjaTouristData.allPlaces
@@ -151,7 +170,12 @@ final class TouristStore: ObservableObject {
     }
 
     private func syncUserState(placeId: String, state: PlaceUserState) {
-        guard let currentSession = session else { return }
+        guard let currentSession = session else {
+            if let data = try? JSONEncoder().encode(userStates) {
+                UserDefaults.standard.set(data, forKey: guestStatesKey)
+            }
+            return
+        }
         Task {
             do {
                 try await firebase.saveUserState(session: currentSession, placeId: placeId, state: state)
